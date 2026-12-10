@@ -86,6 +86,7 @@
   .wpl { background: none; border: 0; box-shadow: none; padding: 0; font-size: 11px; font-weight: 700; color: #7a1fa2;
          text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
   .wpl::before { display: none; }
+  .copy { background: rgba(255,255,255,.92); border-radius: 6px; padding: 4px 10px; font-size: 13px; font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 </style>
 </head>
 <body>
@@ -202,7 +203,6 @@
 
   <div class="card"><b data-i18n="logt"></b><pre id="log"></pre></div>
   <div class="muted" data-i18n="credits"></div>
-  <div class="muted" style="text-align:center;margin-top:8px">© 2026 <a href="https://github.com/isaacdeveloper" target="_blank" rel="noopener">isaacdeveloper</a></div>
 </div>
 <div id="map"></div>
 <div id="flight" style="display:none">
@@ -226,6 +226,16 @@
 <script>
 const map = L.map('map').setView([40.47, -3.56], 7);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(map);
+
+// Copyright notice on top of the map.
+const copyright = L.control({position: 'bottomleft'});
+copyright.onAdd = () => {
+  const d = L.DomUtil.create('div', 'copy');
+  d.innerHTML = '© 2026 <a href="https://github.com/isaacdeveloper" target="_blank" rel="noopener">isaacdeveloper</a>';
+  L.DomEvent.disableClickPropagation(d);
+  return d;
+};
+copyright.addTo(map);
 const stationLayer = L.layerGroup().addTo(map);
 const areaLayer = L.layerGroup().addTo(map);
 const searchLayer = L.layerGroup().addTo(map);

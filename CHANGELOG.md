@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-10
+
+### Changed
+- The copyright notice is now on top of the map (bottom left), where it can be seen, instead of at the end of the side panel.
+
 ## [0.7.3] - 2026-12-10
 
 ### Added

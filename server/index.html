@@ -35,6 +35,7 @@
     #map { flex: none; height: 55%; }
     #side { width: 100%; flex: 1; border-left: 0; border-top: 1px solid #d8dce2; }
   }
+  .copy { background: rgba(255,255,255,.92); border-radius: 6px; padding: 4px 10px; font-size: 13px; font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 </style>
 </head>
 <body>
@@ -53,7 +54,6 @@
     <div class="card"><div class="cells" id="cells"></div></div>
     <div class="card" id="wxcard"><b data-i18n="weather"></b><div id="stations"></div></div>
   </div>
-  <div class="muted" style="text-align:center;margin-top:8px">© 2026 <a href="https://github.com/isaacdeveloper" target="_blank" rel="noopener">isaacdeveloper</a></div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -91,6 +91,16 @@ const hhmm = secs => { const m = Math.max(0, Math.round(secs / 60)); return Math
 
 const map = L.map('map').setView([40, 0], 3);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(map);
+
+// Copyright notice on top of the map.
+const copyright = L.control({position: 'bottomleft'});
+copyright.onAdd = () => {
+  const d = L.DomUtil.create('div', 'copy');
+  d.innerHTML = '© 2026 <a href="https://github.com/isaacdeveloper" target="_blank" rel="noopener">isaacdeveloper</a>';
+  L.DomEvent.disableClickPropagation(d);
+  return d;
+};
+copyright.addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
 const trackLayer = L.layerGroup().addTo(map);
 const stationLayer = L.layerGroup().addTo(map);
