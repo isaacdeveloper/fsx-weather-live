@@ -126,15 +126,32 @@ function drawPlane(pos) {
   else if ($('follow').checked) map.setView([pos.lat, pos.lon], map.getZoom());
 }
 
+// Intermediate points along the great circle from a to b ([lat, lon]), so long legs curve as the GPS flies them.
+function greatCircle(a, b) {
+  const R = Math.PI / 180, vec = ([la, lo]) => [Math.cos(la * R) * Math.cos(lo * R), Math.cos(la * R) * Math.sin(lo * R), Math.sin(la * R)];
+  const u = vec(a), v = vec(b), w = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])));
+  const n = Math.ceil(w / R / 2), out = [];
+  let prev = a[1];
+  for (let i = 1; i <= n; i++) {
+    const f = i / n, p = u.map((c, k) => (Math.sin((1 - f) * w) * c + Math.sin(f * w) * v[k]) / Math.sin(w));
+    let lon = Math.atan2(p[1], p[0]) / R;
+    lon = prev + ((lon - prev) % 360 + 540) % 360 - 180;  // unwrapped across the date line
+    out.push([Math.atan2(p[2], Math.hypot(p[0], p[1])) / R, lon]);
+    prev = lon;
+  }
+  return out;
+}
+
 function drawRoute(pos, route) {
   routeLayer.clearLayers();
   if (!route || !route.points.length) return;
   const projected = route.source === 'heading';
-  const pts = [[pos.lat, pos.lon], ...route.points.map(p => [p.lat, p.lon])];
-  L.polyline(pts, {color: '#a21caf', weight: 4, opacity: projected ? 0.3 : 0.45, dashArray: projected ? '4 8' : '10 7', interactive: false}).addTo(routeLayer);
+  const path = [[pos.lat, pos.lon]], pts = [];
+  route.points.forEach(p => { path.push(...greatCircle(path[path.length - 1], [p.lat, p.lon])); pts.push(path[path.length - 1]); });
+  L.polyline(path, {color: '#a21caf', weight: 4, opacity: projected ? 0.3 : 0.45, dashArray: projected ? '4 8' : '10 7', interactive: false}).addTo(routeLayer);
   if (projected) return;
-  route.points.forEach(p => {
-    const m = L.circleMarker([p.lat, p.lon], {radius: 4, color: '#a21caf', weight: 2, fillColor: '#fff', fillOpacity: 0.9}).addTo(routeLayer);
+  route.points.forEach((p, i) => {
+    const m = L.circleMarker(pts[i], {radius: 4, color: '#a21caf', weight: 2, fillColor: '#fff', fillOpacity: 0.9}).addTo(routeLayer);
     if (p.id) m.bindTooltip(esc(p.id), {permanent: true, direction: 'right', className: 'wpl', offset: [4, 0]});
   });
 }

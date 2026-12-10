@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-10
+
+### Fixed
+- On the public flight page the expected route was drawn as a straight line on the map, so on long legs it did not match where the aircraft was heading. It now follows the great circle, like the local interface.
+
 ## [0.7.1] - 2026-12-10
 
 ### Fixed
