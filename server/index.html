@@ -41,6 +41,7 @@
 <div id="map"></div>
 <div id="side">
   <div class="card">
+    <button id="langbtn" title="Language / Idioma" style="float:right;cursor:pointer"></button>
     <h1 id="name">FSX Weather Live</h1>
     <div class="muted" id="sub"></div>
     <div style="margin-top:6px"><span class="dot" id="dot"></span><span id="status"></span></div>
@@ -68,12 +69,20 @@ const I18N = {
        alt: 'Altitude', vs: 'Vertical speed', gs: 'Ground speed', ias: 'Indicated speed', hdg: 'Heading', agl: 'Above ground',
        oat: 'Outside temp.', wind: 'Wind', cruise: 'Planned cruise', flown: 'Flown', time: 'Flight time'}
 };
-const lang = (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en';
+// The visitor's choice, or else the browser's language.
+let saved = null;
+try { saved = localStorage.getItem('lang'); } catch (e) {}
+const lang = I18N[saved] ? saved : (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en';
 const T = I18N[lang];
 document.documentElement.lang = lang;
 document.querySelectorAll('[data-i18n]').forEach(e => e.textContent = T[e.dataset.i18n]);
 
 const $ = id => document.getElementById(id);
+$('langbtn').textContent = lang === 'es' ? 'EN' : 'ES';
+$('langbtn').onclick = () => {
+  try { localStorage.setItem('lang', lang === 'es' ? 'en' : 'es'); } catch (e) {}
+  location.reload();
+};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const num = v => Math.round(Number(v) || 0).toLocaleString(lang);
 const deg = v => String(((Math.round(v) % 360) + 360) % 360 || 360).padStart(3, '0') + '°';
@@ -175,7 +184,7 @@ function renderStations(stations, updated) {
     const box = () => {
       const d = document.createElement('div');
       const b = document.createElement('b'); b.textContent = s.icao;
-      const sum = document.createElement('div'); sum.textContent = s.summary || '';
+      const sum = document.createElement('div'); sum.textContent = (s.summaries && s.summaries[lang]) || s.summary || '';
       const raw = document.createElement('div'); raw.className = 'raw'; raw.textContent = s.raw || '';
       d.append(b, sum, raw);
       return d;

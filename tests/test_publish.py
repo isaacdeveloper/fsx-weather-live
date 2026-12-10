@@ -126,6 +126,16 @@ class TestServer(unittest.TestCase):
         more = self.read(flight=r["id"], gen=r["gen"], n=2)
         self.assertEqual((more["from"], len(more["points"])), (2, 1))
 
+    def test_weather_is_sent_in_both_languages(self):
+        app = self.make_app()
+        app.stations = app._build([{"icao": "LEMD", "raw": "LEMD 201000Z 27012KT 9999 FEW030 14/05 Q1021",
+                                    "lat": 40.47, "lon": -3.56}])
+        self.fly(app, 40.0, -3.0)
+        self.assertTrue(app.publisher.send_once(), app.publisher.error)
+        summaries = self.read()["state"]["stations"][0]["summaries"]
+        self.assertIn("Viento", summaries["es"])
+        self.assertIn("Wind", summaries["en"])
+
     def test_server_that_lost_the_track_gets_it_again(self):
         app = self.make_app()
         self.fly(app, 40.0, -3.0)

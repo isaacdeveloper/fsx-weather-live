@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-10
+
+### Fixed
+- The public flight page now has an English / Spanish button, and the weather summaries follow the visitor's language instead of the language of the desktop app.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added
