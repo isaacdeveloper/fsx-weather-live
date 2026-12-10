@@ -77,12 +77,12 @@ def text_size(key):
 INFO_SIZE = sum(text_size(key) if unit is None else 8 for key, _, unit in INFO_VARS)
 
 # Internal codes some add-ons put in the aircraft title.
-_TITLE_JUNK = re.compile(r"//.*|FREEWARE_COPYRIGHT\S*|\bOPT[A-Z]{3}\d\S*|^\s*Plane\d+\b|\|")
+_TITLE_JUNK = re.compile(r"FREEWARE_COPYRIGHT\S*|\bOPT[A-Z]{3}\d\S*|^\s*Plane\d+\b|\|")
 
 
 def clean_title(title):
     """'Plane0  FREEWARE_COPYRIGHT_x OPTANT111_OPTDEC11 Boeing 787-9 GE' -> 'Boeing 787-9 GE'."""
-    return " ".join(_TITLE_JUNK.sub(" ", title).split())
+    return " ".join(_TITLE_JUNK.sub(" ", title.split("//")[0]).split())   # "//" starts a comment
 
 
 def parse_info(payload):
