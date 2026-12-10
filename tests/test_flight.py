@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from fsxwl import flight  # noqa: E402
-from fsxwl.sim import INFO_SIZE, INFO_VARS, parse_info  # noqa: E402
+from fsxwl.sim import INFO_SIZE, INFO_VARS, clean_title, parse_info, text_size  # noqa: E402
 
 PLN = """<?xml version="1.0" encoding="Windows-1252"?>
 <SimBase.Document Type="AceXML" version="1,0">
@@ -142,11 +142,21 @@ class TestInfo(unittest.TestCase):
     def test_parse_info_block(self):
         data = b""
         for i, (key, _, unit) in enumerate(INFO_VARS):
-            data += key.encode().ljust(64, b"\0") if unit is None else struct.pack("<d", i)
+            data += key.encode().ljust(text_size(key), b"\0") if unit is None else struct.pack("<d", i)
         self.assertEqual(len(data), INFO_SIZE)
         d = parse_info(data)
         self.assertEqual(d["title"], "title")
         self.assertEqual(d["next_lon"], float(len(INFO_VARS) - 1))
+
+    def test_addon_codes_are_removed_from_the_aircraft_title(self):
+        code = "FREEWARE_COPYRIGHT_TenkuuDevelopersStudio_01JUN2013"
+        self.assertEqual(clean_title("Plane0  %s OPTANT1110000000_OPTDEC11110 Boeing 787-9 GE " % code),
+                         "Boeing 787-9 GE")
+        self.assertEqual(clean_title("Boeing 787-10 GEnx KLM | %s OPTANT1110000000_OPTDEC00000" % code),
+                         "Boeing 787-10 GEnx KLM")
+        self.assertEqual(clean_title("Boeing 787-10 GEnx Rikoooo 3 | %s// Also total length" % code),
+                         "Boeing 787-10 GEnx Rikoooo 3")
+        self.assertEqual(clean_title("Cessna Skyhawk 172SP Paint1"), "Cessna Skyhawk 172SP Paint1")
 
 
 if __name__ == "__main__":

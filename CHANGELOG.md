@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-10
+
+### Fixed
+- Some add-on aircraft showed internal codes instead of their name (e.g. `Plane0 FREEWARE_COPYRIGHT_...`). The whole title is now read and those codes are removed.
+
 ## [0.7.4] - 2026-12-10
 
 ### Changed

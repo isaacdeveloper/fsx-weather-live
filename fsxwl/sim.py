@@ -6,6 +6,7 @@ the rest of the app only queues commands with `post()`.
 import ctypes
 import os
 import queue
+import re
 import struct
 import sys
 import threading
@@ -30,7 +31,7 @@ EXC_NAMES = [
 # SIMCONNECT_RECV_ID (SimConnect.h)
 RECV_EXCEPTION, RECV_OPEN, RECV_QUIT, RECV_SIMOBJECT_DATA, RECV_WEATHER_OBS = 1, 2, 3, 8, 10
 RECV_SYSTEM_STATE = 15
-DATATYPE_FLOAT64, DATATYPE_STRING64 = 4, 7
+DATATYPE_FLOAT64, DATATYPE_STRING64, DATATYPE_STRING256 = 4, 7, 9
 PERIOD_VISUAL_FRAME = 3
 PERIOD_SECOND = 4
 OBJECT_ID_USER = 0
@@ -66,7 +67,22 @@ INFO_VARS = [
     ("next_lat", b"GPS WP Next Lat", b"degrees"),
     ("next_lon", b"GPS WP Next Lon", b"degrees"),
 ]
-INFO_SIZE = sum(64 if unit is None else 8 for _, _, unit in INFO_VARS)
+LONG_TEXT = {"title"}     # add-on aircraft put their codes in the title, so the real name may come late
+
+
+def text_size(key):
+    return 256 if key in LONG_TEXT else 64
+
+
+INFO_SIZE = sum(text_size(key) if unit is None else 8 for key, _, unit in INFO_VARS)
+
+# Internal codes some add-ons put in the aircraft title.
+_TITLE_JUNK = re.compile(r"//.*|FREEWARE_COPYRIGHT\S*|\bOPT[A-Z]{3}\d\S*|^\s*Plane\d+\b|\|")
+
+
+def clean_title(title):
+    """'Plane0  FREEWARE_COPYRIGHT_x OPTANT111_OPTDEC11 Boeing 787-9 GE' -> 'Boeing 787-9 GE'."""
+    return " ".join(_TITLE_JUNK.sub(" ", title).split())
 
 
 def parse_info(payload):
@@ -74,11 +90,13 @@ def parse_info(payload):
     out, off = {}, 0
     for key, _, unit in INFO_VARS:
         if unit is None:
-            out[key] = payload[off:off + 64].split(b"\0", 1)[0].decode("cp1252", "replace").strip()
-            off += 64
+            size = text_size(key)
+            out[key] = payload[off:off + size].split(b"\0", 1)[0].decode("cp1252", "replace").strip()
+            off += size
         else:
             out[key] = struct.unpack_from("<d", payload, off)[0]
             off += 8
+    out["title"] = clean_title(out["title"])
     return out
 
 
@@ -179,9 +197,11 @@ class Sim:
         self._ReqData(h, REQ_POS, DEF_POS, OBJECT_ID_USER, PERIOD_VISUAL_FRAME, 0, 0, 5, 0)
         # And once per second: the per-frame request sends nothing while FSX is paused.
         self._ReqData(h, REQ_POS_SEC, DEF_POS, OBJECT_ID_USER, PERIOD_SECOND, 0, 0, 0, 0)
-        for _, name, unit in INFO_VARS:
-            self._AddDef(h, DEF_INFO, name, unit, DATATYPE_STRING64 if unit is None else DATATYPE_FLOAT64,
-                         0.0, UNUSED)
+        for key, name, unit in INFO_VARS:
+            kind = DATATYPE_FLOAT64
+            if unit is None:
+                kind = DATATYPE_STRING256 if key in LONG_TEXT else DATATYPE_STRING64
+            self._AddDef(h, DEF_INFO, name, unit, kind, 0.0, UNUSED)
         self._ReqData(h, REQ_INFO, DEF_INFO, OBJECT_ID_USER, PERIOD_SECOND, 0, 0, 0, 0)
         self._plan_asked = 0.0
         self.connected = True
