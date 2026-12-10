@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-10
+
+### Changed
+- The public flight page shows the same flight data as the desktop app: it adds true airspeed, Mach, track, fuel, latitude and longitude.
+
 ## [0.7.7] - 2026-12-10
 
 ### Added

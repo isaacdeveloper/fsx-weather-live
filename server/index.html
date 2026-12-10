@@ -63,12 +63,14 @@ const I18N = {
        waiting: 'No hay ningún vuelo ahora mismo.', error: 'No se puede conectar con el servidor.', aircraft: 'Avión',
        eta: (dur, at) => `Faltan ${dur} (llegada ${at})`, next: 'Siguiente punto', ground: 'En tierra', calm: 'Calma',
        alt: 'Altitud', vs: 'Vel. vertical', gs: 'Vel. suelo', ias: 'Vel. indicada', hdg: 'Rumbo', agl: 'Sobre el suelo',
-       oat: 'Temp. exterior', wind: 'Viento', cruise: 'Crucero previsto', flown: 'Recorrido', time: 'Tiempo de vuelo'},
+       oat: 'Temp. exterior', wind: 'Viento', cruise: 'Crucero previsto', flown: 'Recorrido', time: 'Tiempo',
+       tas: 'Vel. verdadera', track: 'Trayectoria', fuel: 'Combustible', lat: 'Latitud', lon: 'Longitud'},
   en: {follow: 'Follow the aircraft', perma: 'Link to this flight', weather: 'Weather near the aircraft', live: 'Live', ended: ago => `No signal for ${ago}`,
        waiting: 'There is no flight right now.', error: 'Cannot reach the server.', aircraft: 'Aircraft',
        eta: (dur, at) => `${dur} to go (arriving ${at})`, next: 'Next waypoint', ground: 'On ground', calm: 'Calm',
        alt: 'Altitude', vs: 'Vertical speed', gs: 'Ground speed', ias: 'Indicated speed', hdg: 'Heading', agl: 'Above ground',
-       oat: 'Outside temp.', wind: 'Wind', cruise: 'Planned cruise', flown: 'Flown', time: 'Flight time'}
+       oat: 'Outside temp.', wind: 'Wind', cruise: 'Planned cruise', flown: 'Flown', time: 'Time',
+       tas: 'True speed', track: 'Track', fuel: 'Fuel', lat: 'Latitude', lon: 'Longitude'}
 };
 // The visitor's choice, or else the browser's language.
 let saved = null;
@@ -190,15 +192,21 @@ function renderDetails(state, live) {
   $('routecard').innerHTML = h;
   $('routecard').style.display = h ? '' : 'none';
 
-  const cells = [[T.alt, num(pos.alt_ft) + ' ft'], [T.gs, num(pos.gs_kt) + ' kt'], [T.hdg, deg(pos.hdg)],
-                 [T.wind, pos.wind_kt >= 1 ? deg(pos.wind_dir) + ' ' + num(pos.wind_kt) + ' kt' : T.calm]];
-  if (i) cells.push([T.vs, i.on_ground ? T.ground : num(i.vs_fpm) + ' ft/min'], [T.ias, num(i.ias_kt) + ' kt'],
-                    [T.agl, num(Math.max(0, i.agl_ft)) + ' ft'], [T.oat, num(i.oat_c) + ' °C']);
+  // Same data, in the same order, as the flight panel of the desktop app.
+  const cells = [[T.alt, num(pos.alt_ft) + ' ft']];
+  if (i) cells.push([T.vs, i.on_ground ? T.ground : (i.vs_fpm > 50 ? '▲ ' : i.vs_fpm < -50 ? '▼ ' : '') + num(Math.abs(i.vs_fpm)) + ' ft/min']);
+  cells.push([T.gs, num(pos.gs_kt) + ' kt']);
+  if (i) cells.push([T.ias, num(i.ias_kt) + ' kt'], [T.tas, num(i.tas_kt) + ' kt'], ['Mach', Number(i.mach).toFixed(2)]);
+  cells.push([T.hdg, deg(pos.hdg)]);
+  if (i) cells.push([T.track, deg(i.track)], [T.agl, num(Math.max(0, i.agl_ft)) + ' ft'],
+                    [T.oat, Math.round(i.oat_c) + ' °C'], [T.fuel, num(i.fuel_gal) + ' gal']);
+  cells.push([T.wind, pos.wind_kt >= 1 ? deg(pos.wind_dir) + ' ' + Math.round(pos.wind_kt) + ' kt' : T.calm]);
   if (plan && plan.cruise_ft) cells.push([T.cruise, num(plan.cruise_ft) + ' ft']);
   if (fl.flown) {
     cells.push([T.flown, num(fl.flown.dist_nm) + ' NM']);
     if (live && fl.flown.started) cells.push([T.time, hhmm(Date.now() / 1000 - fl.flown.started)]);
   }
+  cells.push([T.lat, Number(pos.lat).toFixed(4)], [T.lon, Number(pos.lon).toFixed(4)]);
   $('cells').innerHTML = cells.map(([k, v]) => `<div><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
 }
 
