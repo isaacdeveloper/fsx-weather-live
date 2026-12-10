@@ -231,7 +231,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attr
 const copyright = L.control({position: 'bottomleft'});
 copyright.onAdd = () => {
   const d = L.DomUtil.create('div', 'copy');
-  d.innerHTML = '© 2026 <a href="https://github.com/isaacdeveloper" target="_blank" rel="noopener">isaacdeveloper</a>';
+  d.innerHTML = '© 2026 <a href="https://github.com/isaacdeveloper" target="_blank" rel="noopener">isaacdeveloper</a> · <a href="https://github.com/isaacdeveloper/fsx-weather-live" target="_blank" rel="noopener">FSX Weather Live</a>';
   L.DomEvent.disableClickPropagation(d);
   return d;
 };

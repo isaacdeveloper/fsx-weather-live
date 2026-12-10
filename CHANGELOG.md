@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-10
+
+### Added
+- The notice on the map also shows the program's name, linking to its GitHub repository.
+
 ## [0.7.6] - 2026-12-10
 
 ### Fixed
