@@ -13,6 +13,8 @@ The app downloads free, public **METAR** reports from the NOAA Aviation Weather 
 - Search by street address (Nominatim) or ICAO code (e.g. `LEMD`, `KJFK`).
 - Live aircraft position and heading from FSX via SimConnect.
 - Flown track coloured by altitude, and the expected route ahead (FSX flight plan / GPS) as a translucent dashed line. The track is recorded while the app is running.
+- Real flight time: it is read from the flight loaded in FSX, so it keeps counting after you save and load it again (save the flight to resynchronise if you opened the app after loading it).
+- The flown track is saved with your flights: save in FSX while the app is open, and when you load that flight again the line (and the distance flown) is back, instead of starting from where you are. FSX itself does not store it, so flights saved before have no track.
 - Flight panel on the right with the aircraft's data: route and progress, time to go, altitude, speeds, heading, fuel and more.
 - Weather refresh every 5 minutes (configurable) and when you fly far from the last download.
 - Optional injection of real weather into FSX (disabled by default; fully reversible).

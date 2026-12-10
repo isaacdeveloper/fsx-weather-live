@@ -1,8 +1,11 @@
-"""Flown track, flight plan (.PLN) parsing and the expected route ahead of the aircraft."""
+"""Flown track, flight time, flight plan (.PLN) parsing and the expected route ahead of the aircraft."""
+import hashlib
+import json
 import math
 import os
 import re
 import threading
+import time
 import xml.etree.ElementTree as ET
 
 from .net import haversine_km
@@ -16,6 +19,8 @@ TURN_DEG = 3           # ...but also when the heading changes this much
 CLIMB_FT = 100         # ...or the altitude
 JUMP_KM = 30           # a bigger jump between two samples is a new flight (teleport / flight loaded)
 MAX_POINTS = 4000
+RESUME_KM = 5          # a saved track continues once the aircraft is this close to where it ended
+RESUME_SECONDS = 600   # ...which must happen this soon after loading the flight (loading can be slow)
 
 
 def in_menu(lat, lon):
@@ -30,6 +35,7 @@ class Track:
         self.lock = threading.Lock()
         self.gen = 0          # changes when earlier points are removed: clients must reload everything
         self.flight = 1       # changes when a different flight starts
+        self._pending = None  # (saved track, deadline) waiting for the aircraft to appear where it ends
         self._reset()
 
     def _reset(self):
@@ -41,6 +47,7 @@ class Track:
 
     def clear(self):
         with self.lock:
+            self._pending = None
             self._reset()
             self.gen += 1
             self.flight += 1
@@ -51,6 +58,7 @@ class Track:
         if in_menu(lat, lon):
             return
         with self.lock:
+            self._resume(lat, lon)
             prev, self._last_pos = self._last_pos, (lat, lon)
             if prev and haversine_km(lat, lon, *prev) > JUMP_KM:
                 self._reset()
@@ -74,6 +82,33 @@ class Track:
                 self.points = self.points[:half:2] + self.points[half:]
                 self.gen += 1
 
+    def snapshot(self):
+        """What is needed to continue this track another day."""
+        with self.lock:
+            return {"points": list(self.points), "dist_km": self.dist_km, "started": self.started}
+
+    def resume_later(self, saved):
+        """Brings back a saved track (None: nothing to bring back).
+
+        Not applied at once: while FSX loads a flight it may still report the previous position.
+        """
+        with self.lock:
+            self._pending = (saved, time.time() + RESUME_SECONDS) if saved and saved["points"] else None
+
+    def _resume(self, lat, lon):
+        if not self._pending:
+            return
+        saved, deadline = self._pending
+        end = saved["points"][-1]
+        if time.time() > deadline:
+            self._pending = None
+        elif haversine_km(lat, lon, end[0], end[1]) <= RESUME_KM:
+            self._pending = None
+            self.points = [list(p) for p in saved["points"]]
+            self.dist_km, self.started = saved["dist_km"], saved["started"]
+            self._last_pos = (end[0], end[1])
+            self.gen += 1
+
     def since(self, gen, n):
         """Points the client does not have yet (everything if its copy is from another generation)."""
         with self.lock:
@@ -84,6 +119,77 @@ class Track:
     def stats(self):
         with self.lock:
             return {"dist_nm": self.dist_km / KM_PER_NM, "started": self.started}
+
+
+# ---------- flight time ----------
+_SIM_TIME = re.compile(r"^\[SimScheduler\][^\[]*?^SimTime\s*=\s*([\d.]+)", re.M)
+MAX_STEP = 10      # seconds between two samples; a bigger jump is the user changing the time of day
+
+
+def saved_flight_time(path):
+    """Seconds flown according to a .FLT file (FSX keeps counting after saving and loading), or None."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    utf16 = data[:2] in (b"\xff\xfe", b"\xfe\xff")
+    m = _SIM_TIME.search(data.decode("utf-16" if utf16 else "cp1252", "replace").replace("\r", ""))
+    try:
+        return float(m.group(1)) if m else None
+    except ValueError:
+        return None
+
+
+class FlightClock:
+    """The time stored in the flight FSX loaded or saved, advanced with the simulator's clock."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.seconds = None       # None until a flight file has been read
+        self._last = None
+
+    def sync(self, path):
+        """A flight was just loaded or saved."""
+        saved = saved_flight_time(path)
+        self.seconds = saved
+        self._last = None         # the sim clock jumps when a flight is loaded
+
+    def tick(self, sim_clock):
+        """sim_clock: the simulator's date and time in seconds. It stands still while paused."""
+        last, self._last = self._last, sim_clock
+        if self.seconds is not None and last is not None and 0 < sim_clock - last <= MAX_STEP:
+            self.seconds += sim_clock - last
+
+
+# ---------- tracks of saved flights ----------
+# FSX does not store where the aircraft has been, so the app keeps it next to each flight the user saves.
+def _track_file(folder, flight_path):
+    name = hashlib.sha1(os.path.normcase(flight_path).encode("utf-8")).hexdigest()[:20]
+    return os.path.join(folder, name + ".json")
+
+
+def save_track(folder, flight_path, snapshot):
+    os.makedirs(folder, exist_ok=True)
+    data = dict(snapshot, flight_file=flight_path, sim_time=saved_flight_time(flight_path))
+    with open(_track_file(folder, flight_path), "w", encoding="utf-8") as f:
+        json.dump(data, f)
+
+
+def load_track(folder, flight_path):
+    """The track saved with this flight, or None."""
+    try:
+        with open(_track_file(folder, flight_path), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        then, now = data["sim_time"], saved_flight_time(flight_path)
+        # A different time means the flight was saved again while the app was closed.
+        if then is None or now is None or abs(then - now) > 1:
+            return None
+        return {"points": data["points"], "dist_km": data["dist_km"], "started": data["started"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 # ---------- flight plan ----------

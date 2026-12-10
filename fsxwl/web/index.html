@@ -680,7 +680,9 @@ function renderFlight(pos, fl) {
   add('flWind', pos.wind_kt >= 1 ? deg(pos.wind_dir) + ' ' + Math.round(pos.wind_kt) + ' kt' : T('calm'));
   if (plan && plan.cruise_ft) add('flCruise', num(plan.cruise_ft) + ' ft');
   add('flFlown', num(fl.flown.dist_nm) + ' NM');
-  if (fl.flown.started) add('flTime', hhmm(Date.now() / 1000 - fl.flown.started));
+  // Time kept by FSX with the saved flight; without it, since the app saw the aircraft.
+  if (fl.time_s != null) add('flTime', hhmm(fl.time_s));
+  else if (fl.flown.started) add('flTime', hhmm(Date.now() / 1000 - fl.flown.started));
   add('flLat', pos.lat.toFixed(4));
   add('flLon', pos.lon.toFixed(4));
   $('fl_cells').innerHTML = cells.map(([k, v]) => `<div><div class="k">${T(k) || k}</div><div class="v">${v}</div></div>`).join('');

@@ -81,6 +81,8 @@ STR = {
     "cu_log": {"es": "Tiempo personalizado: {metar}", "en": "Custom weather: {metar}"},
     "cu_off": {"es": "Tiempo personalizado retirado: FSX recupera su tiempo",
                "en": "Custom weather removed: FSX gets its own weather back"},
+    "track_saved": {"es": "Recorrido guardado junto con la partida {name}",
+                    "en": "Flown track saved with the flight {name}"},
     # --- live flight on the web ---
     "pub_on": {"es": "Vuelo en directo: se enviará a {url} cuando haya un vuelo en FSX",
                "en": "Live flight: it will be sent to {url} when there is a flight in FSX"},

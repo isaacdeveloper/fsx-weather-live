@@ -1,4 +1,5 @@
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -6,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from fsxwl import flight  # noqa: E402
+from fsxwl.flight import FlightClock, Track, load_track, save_track, saved_flight_time  # noqa: E402
 from fsxwl.sim import INFO_SIZE, INFO_VARS, clean_title, parse_info, text_size  # noqa: E402
 
 PLN = """<?xml version="1.0" encoding="Windows-1252"?>
@@ -146,7 +148,7 @@ class TestInfo(unittest.TestCase):
         self.assertEqual(len(data), INFO_SIZE)
         d = parse_info(data)
         self.assertEqual(d["title"], "title")
-        self.assertEqual(d["next_lon"], float(len(INFO_VARS) - 1))
+        self.assertEqual(d["sim_clock"], float(len(INFO_VARS) - 1))
 
     def test_addon_codes_are_removed_from_the_aircraft_title(self):
         code = "FREEWARE_COPYRIGHT_TenkuuDevelopersStudio_01JUN2013"
@@ -157,6 +159,82 @@ class TestInfo(unittest.TestCase):
         self.assertEqual(clean_title("Boeing 787-10 GEnx Rikoooo 3 | %s// Also total length" % code),
                          "Boeing 787-10 GEnx Rikoooo 3")
         self.assertEqual(clean_title("Cessna Skyhawk 172SP Paint1"), "Cessna Skyhawk 172SP Paint1")
+
+
+class TestFlightClock(unittest.TestCase):
+    def save(self, text, encoding="cp1252"):
+        fd, path = tempfile.mkstemp(suffix=".FLT")
+        os.close(fd)
+        self.addCleanup(os.remove, path)
+        with open(path, "wb") as f:
+            f.write(text.encode(encoding))
+        return path
+
+    FLT = "[Main]\r\nTitle=x\r\n\r\n[SimScheduler]\r\nSimSpeed=001.00\r\nSimTime=3372.65\r\n\r\n[Weather]\r\n"
+
+    def test_reads_the_time_stored_in_the_flight(self):
+        self.assertEqual(saved_flight_time(self.save(self.FLT)), 3372.65)
+        self.assertEqual(saved_flight_time(self.save(self.FLT, "utf-16")), 3372.65)
+        self.assertIsNone(saved_flight_time(self.save("[Main]\r\nTitle=x\r\n")))
+        self.assertIsNone(saved_flight_time("no-such-file.FLT"))
+
+    def test_counts_on_from_the_saved_time(self):
+        c = FlightClock()
+        c.tick(1000.0)
+        self.assertIsNone(c.seconds)
+        c.sync(self.save(self.FLT))
+        for sim_clock in (5000.0, 5001.0, 5002.0, 5002.0, 5003.0):     # one second paused
+            c.tick(sim_clock)
+        self.assertAlmostEqual(c.seconds, 3375.65)
+        c.tick(40000.0)      # time of day changed: not flight time
+        c.tick(40001.0)
+        self.assertAlmostEqual(c.seconds, 3376.65)
+
+
+class TestSavedTrack(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.flt = os.path.join(self.dir, "my flight.FLT")
+        self.write_flight(100)
+
+    def write_flight(self, seconds):
+        with open(self.flt, "w") as f:
+            f.write("[SimScheduler]\nSimTime=%d\n" % seconds)
+
+    @staticmethod
+    def at(lat, lon):
+        return {"lat": lat, "lon": lon, "alt_ft": 5000, "hdg": 90, "gs_kt": 200, "t": 1000}
+
+    def saved(self):
+        t = Track()
+        for lon in (-3.0, -2.98, -2.96):
+            t.add(self.at(40.0, lon))
+        save_track(self.dir, self.flt, t.snapshot())
+        return t
+
+    def test_loading_the_flight_brings_its_track_back(self):
+        before = self.saved().snapshot()
+        t = Track()                          # the app opened another day
+        t.resume_later(load_track(self.dir, self.flt))
+        t.add(self.at(51.0, 0.0))            # FSX still reporting somewhere else
+        t.add(self.at(40.0, -2.955))         # the loaded flight appears
+        self.assertEqual(t.points[:3], before["points"])
+        t.add(self.at(40.0, -2.93))
+        self.assertGreater(t.dist_km, before["dist_km"])
+
+    def test_another_place_does_not_get_that_track(self):
+        self.saved()
+        t = Track()
+        t.resume_later(load_track(self.dir, self.flt))
+        t.add(self.at(51.0, 0.0))
+        self.assertEqual(len(t.points), 1)
+
+    def test_flight_saved_again_without_the_app_is_ignored(self):
+        self.saved()
+        self.write_flight(900)
+        self.assertIsNone(load_track(self.dir, self.flt))
+        self.assertIsNone(load_track(self.dir, "never saved.FLT"))
 
 
 if __name__ == "__main__":

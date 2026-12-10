@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-10
+
+### Added
+- Saving a flight in FSX also saves the flown track (in `tracks/`); loading that flight brings the line and the distance flown back.
+- Altitude colour legend on the public flight page.
+
+### Changed
+- Flight time is now the one FSX stores with the flight, so it carries on after saving and loading it, instead of counting from when the app was opened. It stops while the simulator is paused. If the app is opened after the flight was loaded, it starts from the time in that file until you save the flight again.
+
 ## [0.7.8] - 2026-12-10
 
 ### Changed

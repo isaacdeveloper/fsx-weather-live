@@ -5,4 +5,5 @@ __pycache__/
 remote.json
 server/config.php
 server/data/
+tracks/
 *.pyc

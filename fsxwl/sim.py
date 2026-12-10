@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 
+from .flight import FlightClock
 from .i18n import t
 
 EXC_NAMES = [
@@ -31,6 +32,7 @@ EXC_NAMES = [
 # SIMCONNECT_RECV_ID (SimConnect.h)
 RECV_EXCEPTION, RECV_OPEN, RECV_QUIT, RECV_SIMOBJECT_DATA, RECV_WEATHER_OBS = 1, 2, 3, 8, 10
 RECV_SYSTEM_STATE = 15
+RECV_EVENT_FILENAME = 6
 DATATYPE_FLOAT64, DATATYPE_STRING64, DATATYPE_STRING256 = 4, 7, 9
 PERIOD_VISUAL_FRAME = 3
 PERIOD_SECOND = 4
@@ -41,6 +43,8 @@ DEF_POS, REQ_POS = 1, 1
 DEF_INFO, REQ_INFO = 2, 2
 REQ_PLAN = 3
 REQ_POS_SEC = 4
+REQ_FLIGHT = 5
+EVT_FLIGHT_LOADED, EVT_FLIGHT_SAVED = 1, 2
 PLAN_POLL_SECONDS = 5
 REQ_WX_BASE = 1000
 
@@ -66,6 +70,7 @@ INFO_VARS = [
     ("gps_wp", b"GPS Is Active Way Point", b"bool"),
     ("next_lat", b"GPS WP Next Lat", b"degrees"),
     ("next_lon", b"GPS WP Next Lon", b"degrees"),
+    ("sim_clock", b"ABSOLUTE TIME", b"seconds"),
 ]
 LONG_TEXT = {"title"}     # add-on aircraft put their codes in the title, so the real name may come late
 
@@ -112,7 +117,9 @@ class Sim:
         self.pos = None            # dict lat, lon, alt_ft, hdg, gs_kt, wind_dir, wind_kt, t
         self.info = None           # dict with the INFO_VARS keys
         self.plan_path = ""        # .PLN file of the flight plan active in FSX
+        self.clock = FlightClock() # time flown, kept across saving and loading
         self.on_position = None    # called on the worker thread with every new position
+        self.on_flight = None      # called with (.FLT path, True if saved / False if loaded)
         self._plan_asked = 0.0
         self.readback = {}         # icao -> METAR returned by FSX
         self.last_error = ""
@@ -179,6 +186,7 @@ class Sim:
         self._SetRate = sig("SimConnect_WeatherSetDynamicUpdateRate", [H, U])
         self._LastPkt = sig("SimConnect_GetLastSentPacketID", [H, ctypes.POINTER(U)])
         self._SysState = sig("SimConnect_RequestSystemState", [H, U, C])
+        self._Subscribe = sig("SimConnect_SubscribeToSystemEvent", [H, U, C])
         self._dll = d
 
     def _connect(self):
@@ -203,6 +211,11 @@ class Sim:
                 kind = DATATYPE_STRING256 if key in LONG_TEXT else DATATYPE_STRING64
             self._AddDef(h, DEF_INFO, name, unit, kind, 0.0, UNUSED)
         self._ReqData(h, REQ_INFO, DEF_INFO, OBJECT_ID_USER, PERIOD_SECOND, 0, 0, 0, 0)
+        # Which flight is loaded now, and tell us whenever another one is loaded or saved.
+        self.clock.reset()
+        self._SysState(h, REQ_FLIGHT, b"FlightLoaded")
+        self._Subscribe(h, EVT_FLIGHT_LOADED, b"FlightLoaded")
+        self._Subscribe(h, EVT_FLIGHT_SAVED, b"FlightSaved")
         self._plan_asked = 0.0
         self.connected = True
         self._created.clear()
@@ -222,8 +235,14 @@ class Sim:
         self.pos = None
         self.info = None
         self.plan_path = ""
+        self.clock.reset()
         self._created.clear()
         self._custom_on = False
+
+    def _flight_file(self, path, saved):
+        self.clock.sync(path)
+        if self.on_flight:
+            self.on_flight(path, saved)
 
     def _dispatch(self):
         for _ in range(200):
@@ -257,9 +276,19 @@ class Sim:
                         self.on_position(self.pos)
                 elif req == REQ_INFO and cb.value >= 40 + INFO_SIZE:
                     self.info = parse_info(data[40:])
+                    self.clock.tick(self.info["sim_clock"])
             elif rid == RECV_SYSTEM_STATE and cb.value >= 24:
-                if struct.unpack_from("<I", data, 12)[0] == REQ_PLAN:
-                    self.plan_path = data[24:].split(b"\0", 1)[0].decode("mbcs", "replace")
+                req = struct.unpack_from("<I", data, 12)[0]
+                path = data[24:].split(b"\0", 1)[0].decode("mbcs", "replace")
+                if req == REQ_PLAN:
+                    self.plan_path = path
+                elif req == REQ_FLIGHT:
+                    self._flight_file(path, False)
+            elif rid == RECV_EVENT_FILENAME and cb.value > 24:
+                event = struct.unpack_from("<I", data, 16)[0]
+                if event in (EVT_FLIGHT_LOADED, EVT_FLIGHT_SAVED):
+                    self._flight_file(data[24:284].split(b"\0", 1)[0].decode("mbcs", "replace"),
+                                      event == EVT_FLIGHT_SAVED)
             elif rid == RECV_WEATHER_OBS:
                 req = struct.unpack_from("<I", data, 12)[0]
                 txt = data[16:].split(b"\0", 1)[0].decode("ascii", "replace")

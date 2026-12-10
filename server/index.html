@@ -26,6 +26,8 @@
   .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .st { border-top: 1px solid #eceff3; padding: 6px 0; cursor: pointer; }
   .raw { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; word-break: break-all; color: #475467; }
+  .legend { height: 8px; border-radius: 4px; margin-top: 4px; }
+  .ticks { display: flex; justify-content: space-between; font-size: 10px; color: #667085; }
   label { display: flex; gap: 6px; align-items: center; }
   .wpl { background: none; border: 0; box-shadow: none; padding: 0; font-size: 11px; font-weight: 700; color: #7a1fa2;
          text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
@@ -52,6 +54,11 @@
   <div id="details" style="display:none">
     <div class="card" id="routecard"></div>
     <div class="card"><div class="cells" id="cells"></div></div>
+    <div class="card">
+      <div class="k" data-i18n="legend"></div>
+      <div class="legend" id="legend"></div>
+      <div class="ticks"><span>0</span><span>10k</span><span>20k</span><span>30k</span><span>40k</span></div>
+    </div>
     <div class="card" id="wxcard"><b data-i18n="weather"></b><div id="stations"></div></div>
   </div>
 </div>
@@ -59,13 +66,13 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 const I18N = {
-  es: {follow: 'Seguir al avión', perma: 'Enlace a este vuelo', weather: 'Tiempo cerca del avión', live: 'En directo', ended: ago => `Sin señal desde hace ${ago}`,
+  es: {legend: 'Color de la línea según la altitud (pies)', follow: 'Seguir al avión', perma: 'Enlace a este vuelo', weather: 'Tiempo cerca del avión', live: 'En directo', ended: ago => `Sin señal desde hace ${ago}`,
        waiting: 'No hay ningún vuelo ahora mismo.', error: 'No se puede conectar con el servidor.', aircraft: 'Avión',
        eta: (dur, at) => `Faltan ${dur} (llegada ${at})`, next: 'Siguiente punto', ground: 'En tierra', calm: 'Calma',
        alt: 'Altitud', vs: 'Vel. vertical', gs: 'Vel. suelo', ias: 'Vel. indicada', hdg: 'Rumbo', agl: 'Sobre el suelo',
        oat: 'Temp. exterior', wind: 'Viento', cruise: 'Crucero previsto', flown: 'Recorrido', time: 'Tiempo',
        tas: 'Vel. verdadera', track: 'Trayectoria', fuel: 'Combustible', lat: 'Latitud', lon: 'Longitud'},
-  en: {follow: 'Follow the aircraft', perma: 'Link to this flight', weather: 'Weather near the aircraft', live: 'Live', ended: ago => `No signal for ${ago}`,
+  en: {legend: 'Line colour by altitude (feet)', follow: 'Follow the aircraft', perma: 'Link to this flight', weather: 'Weather near the aircraft', live: 'Live', ended: ago => `No signal for ${ago}`,
        waiting: 'There is no flight right now.', error: 'Cannot reach the server.', aircraft: 'Aircraft',
        eta: (dur, at) => `${dur} to go (arriving ${at})`, next: 'Next waypoint', ground: 'On ground', calm: 'Calm',
        alt: 'Altitude', vs: 'Vertical speed', gs: 'Ground speed', ias: 'Indicated speed', hdg: 'Heading', agl: 'Above ground',
@@ -118,6 +125,7 @@ function altColor(ft) {
   const [a0, c0] = ALT_STOPS[i - 1], [a1, c1] = ALT_STOPS[i], f = Math.max(0, Math.min(1, (ft - a0) / (a1 - a0)));
   return 'rgb(' + c0.map((v, k) => Math.round(v + (c1[k] - v) * f)).join(',') + ')';
 }
+$('legend').style.background = 'linear-gradient(to right,' + ALT_STOPS.map(([a]) => `${altColor(a)} ${a / 400}%`).join(',') + ')';
 // One polyline per run of points in the same 500 ft band, so a long flight stays light.
 function drawSegment(a, b) {
   if (Math.abs(a[1] - b[1]) > 180) { line = null; return; }  // crossing the date line
@@ -204,8 +212,10 @@ function renderDetails(state, live) {
   if (plan && plan.cruise_ft) cells.push([T.cruise, num(plan.cruise_ft) + ' ft']);
   if (fl.flown) {
     cells.push([T.flown, num(fl.flown.dist_nm) + ' NM']);
-    if (live && fl.flown.started) cells.push([T.time, hhmm(Date.now() / 1000 - fl.flown.started)]);
   }
+  // Time kept by FSX with the saved flight; without it, since the app saw the aircraft.
+  if (fl.time_s != null) cells.push([T.time, hhmm(fl.time_s)]);
+  else if (live && fl.flown && fl.flown.started) cells.push([T.time, hhmm(Date.now() / 1000 - fl.flown.started)]);
   cells.push([T.lat, Number(pos.lat).toFixed(4)], [T.lon, Number(pos.lon).toFixed(4)]);
   $('cells').innerHTML = cells.map(([k, v]) => `<div><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
 }

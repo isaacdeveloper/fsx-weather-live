@@ -101,6 +101,8 @@ class App:
         self.overlay = Overlay(self)
         self.track = flight.Track()
         self.sim.on_position = self.track.add
+        self.sim.on_flight = self.flight_file
+        self.tracks_dir = os.path.join(base_dir, "tracks")
         self.plans = flight.PlanCache(self.log)
         self.publisher = publish.Publisher(self)
         self.area_cache = {}      # rounded bbox -> (time, built stations)
@@ -117,6 +119,19 @@ class App:
                 f.write(line + "\n")
         except OSError:
             pass
+
+    # ---------- saved flights ----------
+    def flight_file(self, path, saved):
+        """FSX saved or loaded a flight: keep its flown track, or bring it back."""
+        name = os.path.basename(path)
+        if saved:
+            try:
+                flight.save_track(self.tracks_dir, path, self.track.snapshot())
+                self.log(t("track_saved", name=name))
+            except OSError as e:
+                self.log(f"{name}: {e}")
+        else:
+            self.track.resume_later(flight.load_track(self.tracks_dir, path))
 
     # ---------- data ----------
     def _build(self, raw_stations):
@@ -344,7 +359,8 @@ class App:
         if not p or flight.in_menu(p["lat"], p["lon"]):
             return None
         plan = self.plans.get(self.sim.plan_path)
-        return {"info": info, "flown": self.track.stats(), "route": flight.route_ahead(p, info, plan),
+        return {"info": info, "flown": self.track.stats(), "time_s": self.sim.clock.seconds,
+                "route": flight.route_ahead(p, info, plan),
                 "plan": ({k: v for k, v in plan.items() if k != "waypoints"} if plan else None)}
 
     def state(self):
