@@ -1,3 +1,8 @@
 fsxwl.log
 __pycache__/
+
+# secrets and flight data
+remote.json
+server/config.php
+server/data/
 *.pyc

@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-10
+
+### Added
+- Live flight on your own website: `server/` is a small PHP app (no database) with an API protected by a key set in `server/config.php`, and a read-only page, also usable on phones, where anyone can follow the flight.
+- The desktop app sends the flight there when `remote.json` (see `remote.sample.json`) has the server address and key. The local interface shows whether it is live.
+- Each flight has its own id and JSON file on the server, with a permanent link, and is deleted after `keep_hours`.
+
 ## [0.6.0] - 2026-12-10
 
 ### Added

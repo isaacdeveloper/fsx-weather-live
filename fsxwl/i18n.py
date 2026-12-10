@@ -81,6 +81,16 @@ STR = {
     "cu_log": {"es": "Tiempo personalizado: {metar}", "en": "Custom weather: {metar}"},
     "cu_off": {"es": "Tiempo personalizado retirado: FSX recupera su tiempo",
                "en": "Custom weather removed: FSX gets its own weather back"},
+    # --- live flight on the web ---
+    "pub_on": {"es": "Vuelo en directo: se enviará a {url} cuando haya un vuelo en FSX",
+               "en": "Live flight: it will be sent to {url} when there is a flight in FSX"},
+    "pub_ok": {"es": "Vuelo en directo en {url}", "en": "Flight is live at {url}"},
+    "pub_fail": {"es": "No se pudo enviar el vuelo a la web: {err}", "en": "Could not send the flight to the web: {err}"},
+    "pub_badfile": {"es": "remote.json no se puede leer: {err}", "en": "Cannot read remote.json: {err}"},
+    "pub_https": {"es": "remote.json: la url tiene que empezar por https://",
+                  "en": "remote.json: the url must start with https://"},
+    "pub_nokey": {"es": "remote.json: pon en api_key la misma clave que en el servidor (16 caracteres o más)",
+                  "en": "remote.json: set api_key to the same key as on the server (16+ characters)"},
     # --- wind overlay ---
     "ov_title": {"es": "VIENTO", "en": "WIND"},
     "ov_nosim": {"es": "Esperando a FSX…", "en": "Waiting for FSX…"},

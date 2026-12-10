@@ -9,7 +9,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-from . import custom, flight, net
+from . import custom, flight, net, publish
 from .i18n import SUPPORTED, get_lang, set_lang, t
 from .metar import parse_metar, to_simconnect, summary, weather_info
 from .overlay import Overlay
@@ -102,6 +102,7 @@ class App:
         self.track = flight.Track()
         self.sim.on_position = self.track.add
         self.plans = flight.PlanCache(self.log)
+        self.publisher = publish.Publisher(self)
         self.area_cache = {}      # rounded bbox -> (time, built stations)
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -361,6 +362,7 @@ class App:
                 "inject": {"enabled": self.inject, "note": self._render(self.inject_note)},
                 "update_minutes": self.cfg["update_minutes"],
                 "overlay": self.overlay.visible,
+                "publish": self.publisher.status(),
                 "custom": ({"active": True, "scope": self.custom["scope"], "icao": self.custom["icao"],
                             "metar": self.custom["metar"], "form": self.custom["form"],
                             "note": self._render(self.custom["note"])}
@@ -429,6 +431,7 @@ class App:
         self.log(t("start"))
         self.sim.start()
         self.overlay.start()
+        self.publisher.start()
         threading.Thread(target=self.scheduler, daemon=True).start()
         handler = make_handler(self)
         srv = ThreadingHTTPServer(("127.0.0.1", self.cfg["port"]), handler)
@@ -442,6 +445,7 @@ class App:
                 self.sim.post(Sim.cmd_restore_global, self._restore_rate())
                 time.sleep(1.0)
             self._stop.set()
+            self.publisher.stop()
             self.sim.stop()
             srv.server_close()
 

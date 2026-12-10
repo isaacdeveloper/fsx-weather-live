@@ -1,0 +1,5 @@
+{
+  "url": "https://example.com/flight/",
+  "api_key": "CHANGE-ME",
+  "interval_seconds": 3
+}

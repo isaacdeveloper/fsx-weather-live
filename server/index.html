@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live flight · FSX Weather Live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, Segoe UI, sans-serif; display: flex; height: 100vh; height: 100dvh; color: #1b1f24; }
+  #map { flex: 1; }
+  #side { width: 320px; flex: none; overflow-y: auto; background: #f6f7f9; border-left: 1px solid #d8dce2; padding: 10px; }
+  .card { background: #fff; border: 1px solid #d8dce2; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  h1 { font-size: 18px; margin: 0; }
+  .muted { color: #667085; font-size: 12px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #98a2b3; }
+  .dot.ok { background: #1a7f37; }
+  .route { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 8px; }
+  .route .ap { flex: 1; min-width: 0; }
+  .route .code { font-size: 22px; font-weight: 700; }
+  .route .nm { font-size: 11px; color: #667085; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 5px; background: #e4e7ec; border-radius: 3px; margin: 8px 0 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #3b6fd4; }
+  .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .k { font-size: 10.5px; color: #667085; text-transform: uppercase; letter-spacing: .04em; }
+  .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .st { border-top: 1px solid #eceff3; padding: 6px 0; cursor: pointer; }
+  .raw { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; word-break: break-all; color: #475467; }
+  label { display: flex; gap: 6px; align-items: center; }
+  .wpl { background: none; border: 0; box-shadow: none; padding: 0; font-size: 11px; font-weight: 700; color: #7a1fa2;
+         text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+  .wpl::before { display: none; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; }
+    #map { flex: none; height: 55%; }
+    #side { width: 100%; flex: 1; border-left: 0; border-top: 1px solid #d8dce2; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="side">
+  <div class="card">
+    <h1 id="name">FSX Weather Live</h1>
+    <div class="muted" id="sub"></div>
+    <div style="margin-top:6px"><span class="dot" id="dot"></span><span id="status"></span></div>
+    <div class="muted"><a id="perma" style="display:none" data-i18n="perma"></a></div>
+    <label style="margin-top:6px"><input type="checkbox" id="follow" checked> <span data-i18n="follow"></span></label>
+  </div>
+  <div id="details" style="display:none">
+    <div class="card" id="routecard"></div>
+    <div class="card"><div class="cells" id="cells"></div></div>
+    <div class="card" id="wxcard"><b data-i18n="weather"></b><div id="stations"></div></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+const I18N = {
+  es: {follow: 'Seguir al avión', perma: 'Enlace a este vuelo', weather: 'Tiempo cerca del avión', live: 'En directo', ended: ago => `Sin señal desde hace ${ago}`,
+       waiting: 'No hay ningún vuelo ahora mismo.', error: 'No se puede conectar con el servidor.', aircraft: 'Avión',
+       eta: (dur, at) => `Faltan ${dur} (llegada ${at})`, next: 'Siguiente punto', ground: 'En tierra', calm: 'Calma',
+       alt: 'Altitud', vs: 'Vel. vertical', gs: 'Vel. suelo', ias: 'Vel. indicada', hdg: 'Rumbo', agl: 'Sobre el suelo',
+       oat: 'Temp. exterior', wind: 'Viento', cruise: 'Crucero previsto', flown: 'Recorrido', time: 'Tiempo de vuelo'},
+  en: {follow: 'Follow the aircraft', perma: 'Link to this flight', weather: 'Weather near the aircraft', live: 'Live', ended: ago => `No signal for ${ago}`,
+       waiting: 'There is no flight right now.', error: 'Cannot reach the server.', aircraft: 'Aircraft',
+       eta: (dur, at) => `${dur} to go (arriving ${at})`, next: 'Next waypoint', ground: 'On ground', calm: 'Calm',
+       alt: 'Altitude', vs: 'Vertical speed', gs: 'Ground speed', ias: 'Indicated speed', hdg: 'Heading', agl: 'Above ground',
+       oat: 'Outside temp.', wind: 'Wind', cruise: 'Planned cruise', flown: 'Flown', time: 'Flight time'}
+};
+const lang = (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en';
+const T = I18N[lang];
+document.documentElement.lang = lang;
+document.querySelectorAll('[data-i18n]').forEach(e => e.textContent = T[e.dataset.i18n]);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const num = v => Math.round(Number(v) || 0).toLocaleString(lang);
+const deg = v => String(((Math.round(v) % 360) + 360) % 360 || 360).padStart(3, '0') + '°';
+const hhmm = secs => { const m = Math.max(0, Math.round(secs / 60)); return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min'; };
+
+const map = L.map('map').setView([40, 0], 3);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+const trackLayer = L.layerGroup().addTo(map);
+const stationLayer = L.layerGroup().addTo(map);
+const renderer = L.canvas({padding: 0.5});
+let plane = null, track = [], gen = -1, flightId = null, line = null, busy = false, centered = false, stationsAt = null;
+
+// Colour by altitude, interpolated between these [feet, rgb] stops.
+const ALT_STOPS = [[0, [245, 158, 11]], [3000, [234, 205, 0]], [7000, [52, 168, 38]], [14000, [0, 172, 193]],
+                   [22000, [37, 99, 235]], [31000, [124, 58, 237]], [40000, [225, 29, 72]]];
+function altColor(ft) {
+  let i = 1;
+  while (i < ALT_STOPS.length - 1 && ft > ALT_STOPS[i][0]) i++;
+  const [a0, c0] = ALT_STOPS[i - 1], [a1, c1] = ALT_STOPS[i], f = Math.max(0, Math.min(1, (ft - a0) / (a1 - a0)));
+  return 'rgb(' + c0.map((v, k) => Math.round(v + (c1[k] - v) * f)).join(',') + ')';
+}
+// One polyline per run of points in the same 500 ft band, so a long flight stays light.
+function drawSegment(a, b) {
+  if (Math.abs(a[1] - b[1]) > 180) { line = null; return; }  // crossing the date line
+  const band = Math.round(b[2] / 500);
+  if (!line || line.band !== band) {
+    line = L.polyline([[a[0], a[1]]], {color: altColor(band * 500), weight: 4, opacity: 1, renderer, interactive: false}).addTo(trackLayer);
+    line.band = band;
+  }
+  line.addLatLng([b[0], b[1]]);
+}
+function resetTrack() { track = []; line = null; trackLayer.clearLayers(); }
+
+function drawPlane(pos) {
+  const svg = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 1.5 L14 9 L22.5 13.5 L22.5 15.5 L14 13.2 L13.6 19 L16.3 21 L16.3 22.6 L12 21.6 L7.7 22.6 L7.7 21 L10.4 19 L10 13.2 L1.5 15.5 L1.5 13.5 L10 9 Z" fill="#b3261e" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  const icon = L.divIcon({className: '', html: `<div style="width:30px;height:30px;transform:rotate(${Number(pos.hdg) || 0}deg)">${svg}</div>`, iconSize: [30, 30], iconAnchor: [15, 15]});
+  if (!plane) plane = L.marker([pos.lat, pos.lon], {icon, zIndexOffset: 1000}).addTo(map);
+  else { plane.setLatLng([pos.lat, pos.lon]); plane.setIcon(icon); }
+  if (!centered) { map.setView([pos.lat, pos.lon], 8); centered = true; }
+  else if ($('follow').checked) map.setView([pos.lat, pos.lon], map.getZoom());
+}
+
+function drawRoute(pos, route) {
+  routeLayer.clearLayers();
+  if (!route || !route.points.length) return;
+  const projected = route.source === 'heading';
+  const pts = [[pos.lat, pos.lon], ...route.points.map(p => [p.lat, p.lon])];
+  L.polyline(pts, {color: '#a21caf', weight: 4, opacity: projected ? 0.3 : 0.45, dashArray: projected ? '4 8' : '10 7', interactive: false}).addTo(routeLayer);
+  if (projected) return;
+  route.points.forEach(p => {
+    const m = L.circleMarker([p.lat, p.lon], {radius: 4, color: '#a21caf', weight: 2, fillColor: '#fff', fillOpacity: 0.9}).addTo(routeLayer);
+    if (p.id) m.bindTooltip(esc(p.id), {permanent: true, direction: 'right', className: 'wpl', offset: [4, 0]});
+  });
+}
+
+function renderDetails(state, live) {
+  const pos = state.pos, fl = state.flight || {}, i = fl.info, plan = fl.plan, rt = fl.route || {points: []};
+  const info = i || {};
+  const callsign = [info.airline, info.flight_number].filter(Boolean).join(' ');
+  $('name').textContent = callsign || info.atc_id || T.aircraft;
+  $('sub').textContent = [callsign ? info.atc_id : '', info.title].filter(Boolean).join(' · ');
+
+  const ap = (code, name) => `<div class="ap"><div class="code">${esc(code || '—')}</div><div class="nm">${esc(name)}</div></div>`;
+  let h = '';
+  if (plan && (plan.from || plan.to)) h += `<div class="route">${ap(plan.from, plan.from_name)}<span>✈</span>${ap(plan.to, plan.to_name)}</div>`;
+  if (rt.source === 'plan' || rt.source === 'gps') {
+    if (rt.progress != null) h += `<div class="bar"><i style="width:${Math.round(100 * rt.progress)}%"></i></div>`;
+    let text = num(rt.dist_nm) + ' NM';
+    if (live && pos.gs_kt > 40) {
+      const secs = rt.dist_nm / pos.gs_kt * 3600;
+      text = T.eta(hhmm(secs), new Date(Date.now() + secs * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})) + ' · ' + text;
+    }
+    h += `<div style="font-weight:600;font-size:13px">${esc(text)}</div>`;
+    h += `<div class="muted">${T.next}: <b>${esc(rt.points[0].id || '—')}</b> · ${num(rt.next_nm)} NM</div>`;
+  }
+  $('routecard').innerHTML = h;
+  $('routecard').style.display = h ? '' : 'none';
+
+  const cells = [[T.alt, num(pos.alt_ft) + ' ft'], [T.gs, num(pos.gs_kt) + ' kt'], [T.hdg, deg(pos.hdg)],
+                 [T.wind, pos.wind_kt >= 1 ? deg(pos.wind_dir) + ' ' + num(pos.wind_kt) + ' kt' : T.calm]];
+  if (i) cells.push([T.vs, i.on_ground ? T.ground : num(i.vs_fpm) + ' ft/min'], [T.ias, num(i.ias_kt) + ' kt'],
+                    [T.agl, num(Math.max(0, i.agl_ft)) + ' ft'], [T.oat, num(i.oat_c) + ' °C']);
+  if (plan && plan.cruise_ft) cells.push([T.cruise, num(plan.cruise_ft) + ' ft']);
+  if (fl.flown) {
+    cells.push([T.flown, num(fl.flown.dist_nm) + ' NM']);
+    if (live && fl.flown.started) cells.push([T.time, hhmm(Date.now() / 1000 - fl.flown.started)]);
+  }
+  $('cells').innerHTML = cells.map(([k, v]) => `<div><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+}
+
+function renderStations(stations, updated) {
+  if (updated === stationsAt) return;
+  stationsAt = updated;
+  stationLayer.clearLayers();
+  $('stations').replaceChildren();
+  $('wxcard').style.display = stations.length ? '' : 'none';
+  stations.forEach(s => {
+    const box = () => {
+      const d = document.createElement('div');
+      const b = document.createElement('b'); b.textContent = s.icao;
+      const sum = document.createElement('div'); sum.textContent = s.summary || '';
+      const raw = document.createElement('div'); raw.className = 'raw'; raw.textContent = s.raw || '';
+      d.append(b, sum, raw);
+      return d;
+    };
+    const m = L.circleMarker([s.lat, s.lon], {radius: 6, color: '#3b6fd4', fillColor: '#fff', fillOpacity: 0.9}).bindPopup(box()).addTo(stationLayer);
+    const item = box(); item.className = 'st';
+    item.onclick = () => { $('follow').checked = false; map.setView([s.lat, s.lon], 9); m.openPopup(); };
+    $('stations').append(item);
+  });
+}
+
+function setStatus(text, ok) {
+  $('status').textContent = text;
+  $('dot').className = 'dot' + (ok ? ' ok' : '');
+}
+
+// index.html?flight=ID follows that flight; without it, always the latest one.
+const wanted = new URLSearchParams(location.search).get('flight') || '';
+
+async function tick() {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await (await fetch('api.php?' + new URLSearchParams({flight: wanted, gen, n: track.length}), {cache: 'no-store'})).json();
+    if (!r.id) { setStatus(T.waiting, false); return; }
+    if (r.id !== flightId) {
+      const first = flightId === null;
+      flightId = r.id; stationsAt = null; centered = false;
+      if (!first) { resetTrack(); gen = -1; return; }   // another flight: ask for all of it on the next round
+    }
+    if (r.gen !== gen || r.from === 0) { resetTrack(); gen = r.gen; }
+    r.points.forEach(p => { if (track.length) drawSegment(track[track.length - 1], p); track.push(p); });
+    $('perma').href = '?flight=' + encodeURIComponent(r.id);
+    $('perma').style.display = '';
+    const state = r.state;
+    setStatus(r.live ? T.live : T.ended(r.age < 3600 ? Math.max(1, Math.round(r.age / 60)) + ' min' : hhmm(r.age)), r.live);
+    $('details').style.display = '';
+    drawPlane(state.pos);
+    drawRoute(state.pos, state.flight && state.flight.route);
+    renderDetails(state, r.live);
+    renderStations(state.stations || [], state.updated);
+  } catch (e) {
+    setStatus(T.error, false);
+  } finally { busy = false; }
+}
+tick();
+setInterval(tick, 3000);
+</script>
+</body>
+</html>

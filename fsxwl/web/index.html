@@ -96,6 +96,7 @@
     <div><span id="simdot" class="dot"></span><span id="simtxt"></span></div>
     <div class="muted" id="simpos"></div>
     <div class="muted warn" id="simerr"></div>
+    <div class="muted" id="pubmsg"></div>
     <label class="row" style="margin-top:6px"><input type="checkbox" id="follow" checked> <span data-i18n="follow"></span></label>
     <label class="row" style="margin-top:4px"><input type="checkbox" id="overlay"> <span data-i18n="overlay"></span></label>
   </div>
@@ -331,6 +332,7 @@ const I18N = {
        flEta: (dur, at) => `Faltan ${dur} (llegada ${at})`,
        flSrc: {plan: 'Ruta prevista: plan de vuelo', gps: 'Ruta prevista: directo según el GPS', heading: 'Sin ruta en el GPS: proyección a 10 min', none: 'Sin ruta en el GPS'},
        flUnknown: 'Avión',
+       pubLive: '📡 En directo en', pubIdle: '📡 Esperando un vuelo para publicar en',
        cuTitle: 'Crear mi tiempo', cuSave: 'Guardar', cuFromReal: 'Partir del tiempo real de', cuLoad: 'Cargar',
        cuWhere: 'Dónde', cuArea: 'Toda la zona (estaciones cercanas + global)', cuStation: 'Solo la estación',
        cuStationHint: 'Clic en un aeropuerto del mapa para rellenar el ICAO.',
@@ -377,6 +379,7 @@ const I18N = {
        flEta: (dur, at) => `${dur} to go (arriving ${at})`,
        flSrc: {plan: 'Expected route: flight plan', gps: 'Expected route: GPS direct-to', heading: 'No GPS route: 10 min projection', none: 'No GPS route'},
        flUnknown: 'Aircraft',
+       pubLive: '📡 Live at', pubIdle: '📡 Waiting for a flight to publish to',
        cuTitle: 'Create my weather', cuSave: 'Save', cuFromReal: 'Start from the real weather at', cuLoad: 'Load',
        cuWhere: 'Where', cuArea: 'Whole area (nearby stations + global)', cuStation: 'Only the station',
        cuStationHint: 'Click an airport on the map to fill in the ICAO.',
@@ -491,6 +494,7 @@ async function tick() {
     centered = true;
   } else { $('simpos').textContent = ''; }
 
+  renderPublish(st.publish || {});
   $('overlay').checked = !!st.overlay;
   injectOn = st.inject.enabled;
   $('injtxt').textContent = injectOn ? T('injOn') : T('injOff');
@@ -515,6 +519,17 @@ async function tick() {
   cuState(st.custom || {active: false});
   renderFlight(sim.pos, st.flight);
   loadTrack();
+}
+
+// Whether the flight is being sent to the user's website (remote.json).
+function renderPublish(p) {
+  const el = $('pubmsg');
+  el.className = 'muted' + (p.error ? ' warn' : '');
+  if (p.error) { el.textContent = p.error; return; }
+  if (!p.enabled) { el.textContent = ''; return; }
+  const a = document.createElement('a');
+  a.href = p.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = p.url;
+  el.replaceChildren(T(p.live ? 'pubLive' : 'pubIdle') + ' ', a);
 }
 
 // ---------- flown track, expected route and flight panel ----------

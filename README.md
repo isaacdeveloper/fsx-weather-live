@@ -20,6 +20,7 @@ The app downloads free, public **METAR** reports from the NOAA Aviation Weather 
 - Corner panel with the weather at the station nearest your aircraft: condition, temperature, wind, visibility, dew point and QNH.
 - **Create my weather**: a visual editor to make your own conditions and send them to FSX. Drag the compass arrow to set where the wind comes from (it shows your aircraft and the headwind/tailwind and crosswind you will get), set speed, gusts and variation, visibility, weather (rain, snow, thunderstorms, fog, freezing rain...), up to 3 cloud layers (with CB), temperature, dew point and QNH. Apply it to the whole area (nearby stations plus FSX's global station) or to a single airport, immediately or phased in over 1-15 minutes. It has presets (CAVOK, crosswind practice, low IFR, fog, thunderstorm, snowstorm...), can start from an airport's real METAR, and lets you save your own weathers in the browser. Applying custom weather turns real-weather injection off and vice versa; "Remove" gives FSX its own weather back (including its original global weather).
 - Always-on-top wind window: shows the wind FSX has at the aircraft relative to its nose, with headwind/tailwind and crosswind components. FSX must run in windowed mode (Alt+Enter) for it to appear on top; drag it with the left button, right-click hides it, and the "Wind window" checkbox in the web UI shows it again.
+- **Live flight on your website**: upload a small PHP folder to your hosting and anyone with the link can follow your flight in real time (see below).
 - English / Spanish interface (toggle in the UI or `"language"` in `config.json`).
 - Python standard library only: nothing to install.
 
@@ -37,6 +38,37 @@ The app downloads free, public **METAR** reports from the NOAA Aviation Weather 
 4. With the flight loaded, press **Enable** under "FSX injection". Press **Disable** to give FSX its own weather back.
 
 Running from another location? Set `simconnect_dll` in `config.json` to the full path of FSX's `SimConnect.dll`.
+
+## Share your flight on your website
+
+Visitors see a read-only map with your aircraft, the flown track, the expected route, flight data and the weather nearby. They cannot control anything. You need a web hosting with PHP 7.4 or newer and HTTPS; no database.
+
+**On the server**
+
+1. Upload the contents of the [`server/`](server/) folder to a folder of your site, e.g. `https://example.com/flight/`.
+2. There, copy `config.sample.php` to `config.php` and set `api_key` to a long random password (16 characters at least). You can generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+3. PHP must be able to create and write the `data/` folder inside it.
+
+**On your PC**
+
+1. Copy `remote.sample.json` to `remote.json` (next to `config.json`).
+2. Set `url` to the address of that folder and `api_key` to the same password:
+
+```json
+{
+  "url": "https://example.com/flight/",
+  "api_key": "the-same-long-password",
+  "interval_seconds": 3
+}
+```
+
+3. Start the app as usual. While a flight is loaded in FSX it is sent every few seconds, and the app shows "Live at ..." with the link. Without `remote.json` nothing is sent anywhere.
+
+Each flight gets its own id and is stored as one JSON file on the server, deleted after `keep_hours` (24 by default). `https://example.com/flight/` always shows the latest flight; the "Link to this flight" link (`?flight=ID`) points to that one in particular.
+
+**What is sent:** aircraft position and flight data, callsign and aircraft title, flight plan, track and nearby METARs. The log, file paths and your weather settings are not sent.
+
+`remote.json` and `server/config.php` are in `.gitignore`, so your password is not committed. The app only sends it over HTTPS (plain HTTP is allowed for `localhost` testing) and does not follow redirects, so use the final address of your site.
 
 ## Configuration (`config.json`)
 
@@ -74,6 +106,7 @@ While injection is on, the log shows two checks (`+10s` and `+90s`) with the wea
 - No FSX file is modified; everything lives in this folder.
 - Injection starts disabled, and closing the app (Ctrl+C) with injection on tries to restore FSX's weather.
 - POST endpoints require a custom header and a same-origin check, so another website cannot press the buttons.
+- The app's own web server only listens on your PC. The public website is a separate copy of the data: it can only be written with your API key and has no way to reach your PC or FSX.
 - Use only one weather program at a time; disable FSX's real-weather option and other injectors.
 
 ## Known limits

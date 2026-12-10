@@ -29,6 +29,7 @@ class Track:
     def __init__(self):
         self.lock = threading.Lock()
         self.gen = 0          # changes when earlier points are removed: clients must reload everything
+        self.flight = 1       # changes when a different flight starts
         self._reset()
 
     def _reset(self):
@@ -42,6 +43,7 @@ class Track:
         with self.lock:
             self._reset()
             self.gen += 1
+            self.flight += 1
 
     def add(self, p):
         """p: aircraft position dict (lat, lon, alt_ft, hdg, gs_kt, t)."""
@@ -54,6 +56,7 @@ class Track:
                 self._reset()
                 self._last_pos = (lat, lon)
                 self.gen += 1
+                self.flight += 1
             if self.points:
                 last = self.points[-1]
                 d = haversine_km(lat, lon, last[0], last[1])
