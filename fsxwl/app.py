@@ -9,7 +9,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-from . import custom, net
+from . import custom, flight, net
 from .i18n import SUPPORTED, get_lang, set_lang, t
 from .metar import parse_metar, to_simconnect, summary, weather_info
 from .overlay import Overlay
@@ -99,6 +99,9 @@ class App:
         self.custom = None        # active custom weather (see apply_custom)
         self.sim = Sim(cfg["simconnect_dll"], self.log)
         self.overlay = Overlay(self)
+        self.track = flight.Track()
+        self.sim.on_position = self.track.add
+        self.plans = flight.PlanCache(self.log)
         self.area_cache = {}      # rounded bbox -> (time, built stations)
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -334,12 +337,23 @@ class App:
     def request_refresh(self):
         self._wake.set()
 
+    def flight_state(self):
+        """Aircraft details, flown distance and the route ahead (None without a position)."""
+        p, info = self.sim.pos, self.sim.info
+        if not p or flight.in_menu(p["lat"], p["lon"]):
+            return None
+        plan = self.plans.get(self.sim.plan_path)
+        return {"info": info, "flown": self.track.stats(), "route": flight.route_ahead(p, info, plan),
+                "plan": ({k: v for k, v in plan.items() if k != "waypoints"} if plan else None)}
+
     def state(self):
         p = self.sim.pos
+        fl = self.flight_state()
         with self.lock:
             return {
                 "lang": get_lang(),
                 "sim": {"connected": self.sim.connected, "pos": p, "error": self.sim.last_error},
+                "flight": fl,
                 "center": {"lat": self.center[0], "lon": self.center[1]},
                 "stations": self._public(self.stations),
                 "updated": self.updated,
@@ -453,6 +467,13 @@ def make_handler(app):
             u = urlparse(self.path)
             if u.path == "/api/state":
                 return self._json(app.state())
+            if u.path == "/api/track":
+                qs = parse_qs(u.query)
+                try:
+                    gen, n = (int(qs.get(k, ["0"])[0]) for k in ("gen", "n"))
+                except ValueError:
+                    return self._json({"error": "track"}, 400)
+                return self._json(app.track.since(gen, n))
             if u.path == "/api/area":
                 qs = parse_qs(u.query)
                 try:
@@ -498,6 +519,9 @@ def make_handler(app):
                 return self._json(app.apply_custom(data))
             if self.path == "/api/custom/clear":
                 app.clear_custom()
+                return self._json({"ok": True})
+            if self.path == "/api/track/clear":
+                app.track.clear()
                 return self._json({"ok": True})
             if self.path == "/api/overlay":
                 app.overlay.set_visible(bool(data.get("enabled")))

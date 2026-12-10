@@ -66,6 +66,26 @@
   .cu .layer input[type=number] { width: 84px; }
   .cu .metar { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #101418; color: #9be29b; padding: 6px 8px; border-radius: 6px; word-break: break-all; margin-top: 6px; }
   .cu .active { background: #fff4e5; border: 1px solid #f0b35a; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; font-size: 12px; }
+
+  #flight { width: 290px; flex: none; overflow-y: auto; background: #f6f7f9; border-left: 1px solid #d8dce2; padding: 10px; }
+  #flight.min { width: 34px; padding: 10px 4px; overflow: hidden; }
+  #flight.min #fl_body { display: none; }
+  #fl_toggle { padding: 2px 7px; }
+  #flight h2 { font-size: 18px; margin: 0; }
+  #flight .route { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 8px; }
+  #flight .route .ap { flex: 1; min-width: 0; }
+  #flight .route .code { font-size: 22px; font-weight: 700; }
+  #flight .route .nm { font-size: 11px; color: #667085; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #flight .bar { height: 5px; background: #e4e7ec; border-radius: 3px; margin: 8px 0 4px; overflow: hidden; }
+  #flight .bar i { display: block; height: 100%; background: #3b6fd4; }
+  #flight .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  #flight .k { font-size: 10.5px; color: #667085; text-transform: uppercase; letter-spacing: .04em; }
+  #flight .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #flight .legend { height: 8px; border-radius: 4px; }
+  #flight .ticks { display: flex; justify-content: space-between; font-size: 10px; color: #667085; }
+  .wpl { background: none; border: 0; box-shadow: none; padding: 0; font-size: 11px; font-weight: 700; color: #7a1fa2;
+         text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+  .wpl::before { display: none; }
 </style>
 </head>
 <body>
@@ -183,6 +203,22 @@
   <div class="muted" data-i18n="credits"></div>
 </div>
 <div id="map"></div>
+<div id="flight" style="display:none">
+  <div class="row" style="margin-bottom:8px"><button class="sec" id="fl_toggle"></button></div>
+  <div id="fl_body">
+    <div class="card"><h2 id="fl_name"></h2><div class="muted" id="fl_sub"></div></div>
+    <div class="card" id="fl_routecard"></div>
+    <div class="card"><div class="cells" id="fl_cells"></div></div>
+    <div class="card">
+      <div class="k" data-i18n="flLegend"></div>
+      <div class="legend" id="fl_legend" style="margin-top:4px"></div>
+      <div class="ticks" id="fl_ticks"></div>
+      <label class="row" style="margin-top:8px"><input type="checkbox" id="fl_showtrack" checked> <span data-i18n="flShowTrack"></span></label>
+      <label class="row"><input type="checkbox" id="fl_showroute" checked> <span data-i18n="flShowRoute"></span></label>
+      <div class="row" style="margin-top:6px"><button class="sec" id="fl_clear" data-i18n="flClear"></button></div>
+    </div>
+  </div>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -287,6 +323,14 @@ const I18N = {
        wxPlane: 'Tiempo en el avión', wxHere: 'Tiempo en la zona', windL: 'Viento', visL: 'Vis.', dewL: 'Rocío',
        inView: (n, t) => `En el mapa: ${n} aeropuertos${t > n ? ' de ' + t : ''} (se actualiza al mover o hacer zoom)`, areaErr: 'No se pudo cargar el tiempo de esta zona',
        calm: 'Calma', vrb: 'Variable', expand: 'Ampliar', collapse: 'Reducir',
+       flLegend: 'Color de la línea según la altitud (pies)', flShowTrack: 'Recorrido hecho', flShowRoute: 'Ruta prevista',
+       flClear: 'Borrar recorrido', flAlt: 'Altitud', flAgl: 'Sobre el suelo', flVs: 'Vel. vertical', flGs: 'Vel. suelo',
+       flIas: 'Vel. indicada', flTas: 'Vel. verdadera', flHdg: 'Rumbo', flTrack: 'Trayectoria', flWind: 'Viento', flOat: 'Temp. exterior',
+       flFuel: 'Combustible', flCruise: 'Crucero previsto', flLat: 'Latitud', flLon: 'Longitud', flFlown: 'Recorrido', flTime: 'Tiempo',
+       flNext: 'Siguiente punto', flGround: 'En tierra',
+       flEta: (dur, at) => `Faltan ${dur} (llegada ${at})`,
+       flSrc: {plan: 'Ruta prevista: plan de vuelo', gps: 'Ruta prevista: directo según el GPS', heading: 'Sin ruta en el GPS: proyección a 10 min', none: 'Sin ruta en el GPS'},
+       flUnknown: 'Avión',
        cuTitle: 'Crear mi tiempo', cuSave: 'Guardar', cuFromReal: 'Partir del tiempo real de', cuLoad: 'Cargar',
        cuWhere: 'Dónde', cuArea: 'Toda la zona (estaciones cercanas + global)', cuStation: 'Solo la estación',
        cuStationHint: 'Clic en un aeropuerto del mapa para rellenar el ICAO.',
@@ -325,6 +369,14 @@ const I18N = {
        wxPlane: 'Weather at aircraft', wxHere: 'Local weather', windL: 'Wind', visL: 'Vis.', dewL: 'Dew pt',
        inView: (n, t) => `On the map: ${n} airports${t > n ? ' of ' + t : ''} (updates as you pan or zoom)`, areaErr: 'Could not load weather for this area',
        calm: 'Calm', vrb: 'Variable', expand: 'Expand', collapse: 'Collapse',
+       flLegend: 'Line colour by altitude (feet)', flShowTrack: 'Flown track', flShowRoute: 'Expected route',
+       flClear: 'Clear track', flAlt: 'Altitude', flAgl: 'Above ground', flVs: 'Vertical speed', flGs: 'Ground speed',
+       flIas: 'Indicated speed', flTas: 'True speed', flHdg: 'Heading', flTrack: 'Track', flWind: 'Wind', flOat: 'Outside temp.',
+       flFuel: 'Fuel', flCruise: 'Planned cruise', flLat: 'Latitude', flLon: 'Longitude', flFlown: 'Flown', flTime: 'Time',
+       flNext: 'Next waypoint', flGround: 'On ground',
+       flEta: (dur, at) => `${dur} to go (arriving ${at})`,
+       flSrc: {plan: 'Expected route: flight plan', gps: 'Expected route: GPS direct-to', heading: 'No GPS route: 10 min projection', none: 'No GPS route'},
+       flUnknown: 'Aircraft',
        cuTitle: 'Create my weather', cuSave: 'Save', cuFromReal: 'Start from the real weather at', cuLoad: 'Load',
        cuWhere: 'Where', cuArea: 'Whole area (nearby stations + global)', cuStation: 'Only the station',
        cuStationHint: 'Click an airport on the map to fill in the ICAO.',
@@ -461,7 +513,156 @@ async function tick() {
   if (!centered && st.stations.length) { map.setView([st.center.lat, st.center.lon], 7); centered = true; }
   $('log').textContent = st.log.join('\n');
   cuState(st.custom || {active: false});
+  renderFlight(sim.pos, st.flight);
+  loadTrack();
 }
+
+// ---------- flown track, expected route and flight panel ----------
+// Colour by altitude, interpolated between these [feet, rgb] stops.
+const ALT_STOPS = [[0, [245, 158, 11]], [3000, [234, 205, 0]], [7000, [52, 168, 38]], [14000, [0, 172, 193]],
+                   [22000, [37, 99, 235]], [31000, [124, 58, 237]], [40000, [225, 29, 72]]];
+function altColor(ft) {
+  let i = 1;
+  while (i < ALT_STOPS.length - 1 && ft > ALT_STOPS[i][0]) i++;
+  const [a0, c0] = ALT_STOPS[i - 1], [a1, c1] = ALT_STOPS[i], f = Math.max(0, Math.min(1, (ft - a0) / (a1 - a0)));
+  return 'rgb(' + c0.map((v, k) => Math.round(v + (c1[k] - v) * f)).join(',') + ')';
+}
+$('fl_legend').style.background = 'linear-gradient(to right,' + ALT_STOPS.map(([a]) => `${altColor(a)} ${a / 400}%`).join(',') + ')';
+$('fl_ticks').innerHTML = ['0', '10k', '20k', '30k', '40k'].map(t => `<span>${t}</span>`).join('');
+
+const routeLayer = L.layerGroup().addTo(map);
+const trackLayer = L.layerGroup().addTo(map);
+const trackRenderer = L.canvas({padding: 0.5});
+let track = [], trackGen = -1, trackBusy = false, trackLine = null, trackTail = null;
+
+// One polyline per run of points in the same 500 ft band, so a long flight stays light.
+function drawSegment(a, b) {
+  if (Math.abs(a[1] - b[1]) > 180) { trackLine = null; return; }  // crossing the date line
+  const band = Math.round(b[2] / 500);
+  if (!trackLine || trackLine.band !== band) {
+    trackLine = L.polyline([[a[0], a[1]]], {color: altColor(band * 500), weight: 4, opacity: 1, renderer: trackRenderer, interactive: false}).addTo(trackLayer);
+    trackLine.band = band;
+  }
+  trackLine.addLatLng([b[0], b[1]]);
+}
+async function loadTrack() {
+  if (trackBusy) return;
+  trackBusy = true;
+  try {
+    const r = await (await fetch(`/api/track?gen=${trackGen}&n=${track.length}`)).json();
+    if (r.gen !== trackGen || r.from === 0) { track = []; trackLayer.clearLayers(); trackLine = trackTail = null; trackGen = r.gen; }
+    r.points.forEach(p => { if (track.length) drawSegment(track[track.length - 1], p); track.push(p); });
+    // Join the last stored point to the aircraft.
+    const last = track[track.length - 1];
+    if (trackTail) { trackLayer.removeLayer(trackTail); trackTail = null; }
+    if (last && lastPos && Math.abs(last[1] - lastPos.lon) < 1 && Math.abs(last[0] - lastPos.lat) < 1)
+      trackTail = L.polyline([[last[0], last[1]], [lastPos.lat, lastPos.lon]], {color: altColor(lastPos.alt_ft), weight: 4, renderer: trackRenderer, interactive: false}).addTo(trackLayer);
+  } catch (e) {} finally { trackBusy = false; }
+}
+
+// Intermediate points along the great circle from a to b ([lat, lon]), so long legs curve as the GPS flies them.
+function greatCircle(a, b) {
+  const R = Math.PI / 180, vec = ([la, lo]) => [Math.cos(la * R) * Math.cos(lo * R), Math.cos(la * R) * Math.sin(lo * R), Math.sin(la * R)];
+  const u = vec(a), v = vec(b), w = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])));
+  const n = Math.ceil(w / R / 2), out = [];
+  let prev = a[1];
+  for (let i = 1; i <= n; i++) {
+    const f = i / n, p = u.map((c, k) => (Math.sin((1 - f) * w) * c + Math.sin(f * w) * v[k]) / Math.sin(w));
+    let lon = Math.atan2(p[1], p[0]) / R;
+    lon = prev + ((lon - prev) % 360 + 540) % 360 - 180;  // unwrapped across the date line
+    out.push([Math.atan2(p[2], Math.hypot(p[0], p[1])) / R, lon]);
+    prev = lon;
+  }
+  return out;
+}
+
+function drawRoute(pos, route) {
+  routeLayer.clearLayers();
+  if (!pos || !route || !route.points.length || !$('fl_showroute').checked) return;
+  const line = [[pos.lat, pos.lon]], pts = [];
+  route.points.forEach(p => { line.push(...greatCircle(line[line.length - 1], [p.lat, p.lon])); pts.push(line[line.length - 1]); });
+  const projected = route.source === 'heading';
+  L.polyline(line, {color: '#a21caf', weight: 4, opacity: projected ? 0.3 : 0.45, dashArray: projected ? '4 8' : '10 7', interactive: false}).addTo(routeLayer);
+  if (projected) return;
+  route.points.forEach((p, i) => {
+    const m = L.circleMarker(pts[i], {radius: 4, color: '#a21caf', weight: 2, fillColor: '#fff', fillOpacity: 0.9, opacity: 0.7}).addTo(routeLayer);
+    if (p.id) m.bindTooltip(esc(p.id), {permanent: true, direction: 'right', className: 'wpl', offset: [4, 0]});
+  });
+}
+
+const num = v => Math.round(v).toLocaleString(lang === 'es' ? 'es-ES' : 'en-US');
+const hhmm = secs => { const m = Math.round(secs / 60); return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min'; };
+const deg = v => String(norm(v) || 360).padStart(3, '0') + '°';
+let flightMin = false;
+try { flightMin = localStorage.getItem('flightMin') === '1'; } catch (e) {}
+
+function showFlightPanel(show) {
+  const el = $('flight');
+  const changed = (el.style.display === 'none') === show || el.classList.contains('min') !== flightMin;
+  el.style.display = show ? '' : 'none';
+  el.classList.toggle('min', flightMin);
+  $('fl_toggle').textContent = flightMin ? '◂' : '▸';
+  $('fl_toggle').title = T(flightMin ? 'expand' : 'collapse');
+  if (changed) map.invalidateSize();
+}
+
+function renderFlight(pos, fl) {
+  showFlightPanel(!!(pos && fl));
+  drawRoute(pos, fl && fl.route);
+  if (!pos || !fl) return;
+  const i = fl.info || {}, plan = fl.plan, rt = fl.route;
+  const callsign = [i.airline, i.flight_number].filter(Boolean).join(' ');
+  $('fl_name').textContent = callsign || i.atc_id || T('flUnknown');
+  $('fl_sub').textContent = [callsign ? i.atc_id : '', i.title].filter(Boolean).join(' · ');
+
+  const ap = (code, name) => `<div class="ap"><div class="code">${esc(code || '—')}</div><div class="nm">${esc(name || '')}</div></div>`;
+  let h = '';
+  if (plan && (plan.from || plan.to)) h += `<div class="route">${ap(plan.from, plan.from_name)}<span>✈</span>${ap(plan.to, plan.to_name)}</div>`;
+  if (rt.source === 'plan' || rt.source === 'gps') {
+    const left = rt.dist_nm;
+    if (rt.progress != null) h += `<div class="bar"><i style="width:${Math.round(100 * rt.progress)}%"></i></div>`;
+    let line = num(left) + ' NM';
+    if (pos.gs_kt > 40) {
+      const secs = left / pos.gs_kt * 3600;
+      line = T('flEta')(hhmm(secs), new Date(Date.now() + secs * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})) + ' · ' + line;
+    }
+    h += `<div style="font-weight:600;font-size:13px">${line}</div>`;
+    const nx = rt.points[0];
+    h += `<div class="muted">${T('flNext')}: <b>${esc(nx.id || '—')}</b> · ${rt.next_nm.toFixed(1)} NM</div>`;
+  }
+  h += `<div class="muted">${T('flSrc')[rt.source || 'none']}</div>`;
+  $('fl_routecard').innerHTML = h;
+
+  const cells = [['flAlt', num(pos.alt_ft) + ' ft']];
+  const add = (k, v) => cells.push([k, v]);
+  if (fl.info) {
+    add('flVs', i.on_ground ? T('flGround') : (i.vs_fpm > 50 ? '▲ ' : i.vs_fpm < -50 ? '▼ ' : '') + num(Math.abs(i.vs_fpm)) + ' ft/min');
+  }
+  add('flGs', num(pos.gs_kt) + ' kt');
+  if (fl.info) {
+    add('flIas', num(i.ias_kt) + ' kt');
+    add('flTas', num(i.tas_kt) + ' kt');
+    add('Mach', i.mach.toFixed(2));
+  }
+  add('flHdg', deg(pos.hdg));
+  if (fl.info) {
+    add('flTrack', deg(i.track));
+    add('flAgl', num(Math.max(0, i.agl_ft)) + ' ft');
+    add('flOat', Math.round(i.oat_c) + ' °C');
+    add('flFuel', num(i.fuel_gal) + ' gal');
+  }
+  add('flWind', pos.wind_kt >= 1 ? deg(pos.wind_dir) + ' ' + Math.round(pos.wind_kt) + ' kt' : T('calm'));
+  if (plan && plan.cruise_ft) add('flCruise', num(plan.cruise_ft) + ' ft');
+  add('flFlown', num(fl.flown.dist_nm) + ' NM');
+  if (fl.flown.started) add('flTime', hhmm(Date.now() / 1000 - fl.flown.started));
+  add('flLat', pos.lat.toFixed(4));
+  add('flLon', pos.lon.toFixed(4));
+  $('fl_cells').innerHTML = cells.map(([k, v]) => `<div><div class="k">${T(k) || k}</div><div class="v">${v}</div></div>`).join('');
+}
+$('fl_toggle').onclick = () => { flightMin = !flightMin; try { localStorage.setItem('flightMin', flightMin ? '1' : '0'); } catch (e) {} showFlightPanel(true); };
+$('fl_showtrack').onchange = () => { if ($('fl_showtrack').checked) trackLayer.addTo(map); else map.removeLayer(trackLayer); };
+$('fl_showroute').onchange = tick;
+$('fl_clear').onclick = async () => { await POST('/api/track/clear'); tick(); };
 
 $('injbtn').onclick = async () => {
   if (!injectOn && !confirm(T('confirm'))) return;

@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-10
+
+### Added
+- Flown track on the map, like flight trackers: a line showing where the aircraft has really been, coloured by altitude. It is recorded while the app is running (it survives reloading the page), starts over when a different flight is loaded, and can be hidden or cleared.
+- Expected route ahead as a translucent dashed line: the remaining waypoints of the active FSX flight plan, or the GPS "direct to" point. Without a GPS route, a faint 10-minute projection of the current track.
+- Flight panel on the right (collapsible): callsign and aircraft, departure and destination with progress, time and distance to go, next waypoint, altitude, vertical speed, ground/indicated/true speed, Mach, heading, track, height above ground, outside temperature, fuel, wind, planned cruise altitude, distance and time flown, and coordinates.
+- `GET /api/track`, `POST /api/track/clear` and a `flight` field in `/api/state`.
+
+### Fixed
+- The aircraft position is now received while FSX is paused.
+
 ## [0.5.1] - 2026-11-27
 
 ### Changed

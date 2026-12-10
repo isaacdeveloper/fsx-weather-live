@@ -1,0 +1,153 @@
+import os
+import struct
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from fsxwl import flight  # noqa: E402
+from fsxwl.sim import INFO_SIZE, INFO_VARS, parse_info  # noqa: E402
+
+PLN = """<?xml version="1.0" encoding="Windows-1252"?>
+<SimBase.Document Type="AceXML" version="1,0">
+  <FlightPlan.FlightPlan>
+    <Title>LEMD to LEBL</Title>
+    <CruisingAlt>33000</CruisingAlt>
+    <DepartureID>LEMD</DepartureID>
+    <DestinationID>LEBL</DestinationID>
+    <DepartureName>Barajas</DepartureName>
+    <DestinationName>El Prat</DestinationName>
+    <ATCWaypoint id="LEMD">
+      <WorldPosition>N40° 28' 20.00",W3° 33' 39.00",+001998.00</WorldPosition>
+      <ICAO><ICAOIdent>LEMD</ICAOIdent></ICAO>
+    </ATCWaypoint>
+    <ATCWaypoint id="ZZA">
+      <WorldPosition>N41° 39' 0.00",W1° 2' 0.00",+033000.00</WorldPosition>
+    </ATCWaypoint>
+    <ATCWaypoint id="LEBL">
+      <WorldPosition>N41° 17' 49.00",E2° 4' 42.00",+000012.00</WorldPosition>
+    </ATCWaypoint>
+  </FlightPlan.FlightPlan>
+</SimBase.Document>
+""".encode("cp1252")
+
+
+def pos(lat, lon, alt=10000, hdg=90, gs=300, t=1000):
+    return {"lat": lat, "lon": lon, "alt_ft": alt, "hdg": hdg, "gs_kt": gs, "t": t}
+
+
+class TestTrack(unittest.TestCase):
+    def test_records_movement_and_thins_straight_flight(self):
+        tr = flight.Track()
+        tr.add(pos(40.0, -3.0))
+        tr.add(pos(40.0, -3.0))                 # not moving
+        tr.add(pos(40.0, -2.9999, alt=12000))   # only metres away, even with another altitude
+        tr.add(pos(40.0, -2.997))               # 250 m straight and level: skipped
+        self.assertEqual(len(tr.points), 1)
+        tr.add(pos(40.0, -2.99))                # far enough
+        tr.add(pos(40.0, -2.988, hdg=100))      # short but turning
+        tr.add(pos(40.0, -2.986, alt=10300, hdg=100))  # short but climbing
+        self.assertEqual(len(tr.points), 4)
+        self.assertGreater(tr.stats()["dist_nm"], 0.5)
+
+    def test_incremental_download(self):
+        tr = flight.Track()
+        for i in range(5):
+            tr.add(pos(40.0, -3.0 + i * 0.02))
+        first = tr.since(-1, 0)
+        self.assertEqual(len(first["points"]), 5)
+        tr.add(pos(40.0, -2.88))
+        more = tr.since(first["gen"], 5)
+        self.assertEqual((more["from"], len(more["points"])), (5, 1))
+        tr.clear()
+        again = tr.since(first["gen"], 6)
+        self.assertNotEqual(again["gen"], first["gen"])
+        self.assertEqual(again["points"], [])
+
+    def test_teleport_starts_a_new_track_and_menu_is_ignored(self):
+        tr = flight.Track()
+        tr.add(pos(0.0, 90.0))
+        self.assertEqual(tr.points, [])
+        tr.add(pos(40.0, -3.0))
+        tr.add(pos(40.0, -2.98))
+        gen = tr.gen
+        tr.add(pos(51.0, 0.0))
+        self.assertEqual(len(tr.points), 1)
+        self.assertNotEqual(tr.gen, gen)
+
+    def test_long_flight_is_capped(self):
+        tr = flight.Track()
+        for i in range(flight.MAX_POINTS + 10):
+            tr.add(pos(40.0, -3.0 + i * 0.01))
+        self.assertLessEqual(len(tr.points), flight.MAX_POINTS)
+
+
+class TestPlan(unittest.TestCase):
+    def test_parse(self):
+        p = flight.parse_pln(PLN)
+        self.assertEqual((p["from"], p["to"], p["cruise_ft"]), ("LEMD", "LEBL", 33000))
+        self.assertEqual([w["id"] for w in p["waypoints"]], ["LEMD", "ZZA", "LEBL"])
+        self.assertAlmostEqual(p["waypoints"][0]["lat"], 40.4722, 3)
+        self.assertAlmostEqual(p["waypoints"][0]["lon"], -3.5608, 3)
+
+    def test_cache_reads_file_and_survives_bad_ones(self):
+        d = tempfile.mkdtemp()
+        good, bad = os.path.join(d, "a.PLN"), os.path.join(d, "b.PLN")
+        with open(good, "wb") as f:
+            f.write(PLN)
+        with open(bad, "wb") as f:
+            f.write(b"not xml")
+        c = flight.PlanCache()
+        self.assertEqual(c.get(good)["to"], "LEBL")
+        self.assertIsNone(c.get(bad))
+        self.assertIsNone(c.get(os.path.join(d, "missing.PLN")))
+        self.assertIsNone(c.get(""))
+
+
+class TestRoute(unittest.TestCase):
+    def setUp(self):
+        self.plan = flight.parse_pln(PLN)
+        self.zza = self.plan["waypoints"][1]
+
+    def test_follows_plan_from_the_gps_next_waypoint(self):
+        info = {"gps_plan": 1.0, "next_id": "ZZA", "next_lat": self.zza["lat"], "next_lon": self.zza["lon"]}
+        r = flight.route_ahead(pos(41.0, -2.5), info, self.plan)
+        self.assertEqual(r["source"], "plan")
+        self.assertEqual([w["id"] for w in r["points"]], ["ZZA", "LEBL"])
+        self.assertTrue(0 < r["progress"] < 1)
+        self.assertGreater(r["dist_nm"], r["next_nm"])
+
+    def test_direct_to_a_point_outside_the_plan(self):
+        info = {"gps_wp": 1.0, "next_id": "LEZG", "next_lat": 41.0, "next_lon": 0.0}
+        r = flight.route_ahead(pos(41.0, -2.5), info, self.plan)
+        self.assertEqual((r["source"], [w["id"] for w in r["points"]]), ("gps", ["LEZG"]))
+
+    def test_plan_without_gps_uses_the_closest_leg(self):
+        r = flight.route_ahead(pos(41.5, 0.5), {}, self.plan)
+        self.assertEqual([w["id"] for w in r["points"]], ["LEBL"])
+
+    def test_without_route_projects_the_track(self):
+        r = flight.route_ahead(pos(40.0, -3.0, hdg=0, gs=360), {"track": 90.0}, None)
+        self.assertEqual(r["source"], "heading")
+        end = r["points"][0]
+        self.assertGreater(end["lon"], -2.0)            # 60 NM east
+        self.assertAlmostEqual(end["lat"], 40.0, 1)
+
+    def test_nothing_expected_on_the_ground(self):
+        r = flight.route_ahead(pos(40.0, -3.0, gs=5), {"on_ground": 1.0}, None)
+        self.assertEqual((r["source"], r["points"]), (None, []))
+
+
+class TestInfo(unittest.TestCase):
+    def test_parse_info_block(self):
+        data = b""
+        for i, (key, _, unit) in enumerate(INFO_VARS):
+            data += key.encode().ljust(64, b"\0") if unit is None else struct.pack("<d", i)
+        self.assertEqual(len(data), INFO_SIZE)
+        d = parse_info(data)
+        self.assertEqual(d["title"], "title")
+        self.assertEqual(d["next_lon"], float(len(INFO_VARS) - 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

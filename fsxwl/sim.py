@@ -29,13 +29,57 @@ EXC_NAMES = [
 
 # SIMCONNECT_RECV_ID (SimConnect.h)
 RECV_EXCEPTION, RECV_OPEN, RECV_QUIT, RECV_SIMOBJECT_DATA, RECV_WEATHER_OBS = 1, 2, 3, 8, 10
-DATATYPE_FLOAT64 = 4
+RECV_SYSTEM_STATE = 15
+DATATYPE_FLOAT64, DATATYPE_STRING64 = 4, 7
 PERIOD_VISUAL_FRAME = 3
+PERIOD_SECOND = 4
 OBJECT_ID_USER = 0
 UNUSED = 0xFFFFFFFF
 
 DEF_POS, REQ_POS = 1, 1
+DEF_INFO, REQ_INFO = 2, 2
+REQ_PLAN = 3
+REQ_POS_SEC = 4
+PLAN_POLL_SECONDS = 5
 REQ_WX_BASE = 1000
+
+# Extra aircraft and GPS data shown in the flight panel, read once per second: (key, SimConnect variable, unit).
+# A unit of None means a text variable.
+INFO_VARS = [
+    ("title", b"TITLE", None),
+    ("atc_id", b"ATC ID", None),
+    ("airline", b"ATC AIRLINE", None),
+    ("flight_number", b"ATC FLIGHT NUMBER", None),
+    ("model", b"ATC MODEL", None),
+    ("next_id", b"GPS WP NEXT ID", None),
+    ("ias_kt", b"Airspeed Indicated", b"knots"),
+    ("tas_kt", b"Airspeed True", b"knots"),
+    ("mach", b"Airspeed Mach", b"mach"),
+    ("vs_fpm", b"Vertical Speed", b"feet per minute"),
+    ("agl_ft", b"Plane Alt Above Ground", b"feet"),
+    ("on_ground", b"Sim On Ground", b"bool"),
+    ("oat_c", b"Ambient Temperature", b"celsius"),
+    ("fuel_gal", b"Fuel Total Quantity", b"gallons"),
+    ("track", b"GPS Ground True Track", b"degrees"),
+    ("gps_plan", b"GPS Is Active Flight Plan", b"bool"),
+    ("gps_wp", b"GPS Is Active Way Point", b"bool"),
+    ("next_lat", b"GPS WP Next Lat", b"degrees"),
+    ("next_lon", b"GPS WP Next Lon", b"degrees"),
+]
+INFO_SIZE = sum(64 if unit is None else 8 for _, _, unit in INFO_VARS)
+
+
+def parse_info(payload):
+    """Unpacks the data block of the INFO_VARS definition."""
+    out, off = {}, 0
+    for key, _, unit in INFO_VARS:
+        if unit is None:
+            out[key] = payload[off:off + 64].split(b"\0", 1)[0].decode("cp1252", "replace").strip()
+            off += 64
+        else:
+            out[key] = struct.unpack_from("<d", payload, off)[0]
+            off += 8
+    return out
 
 
 def is_32bit_python():
@@ -48,6 +92,10 @@ class Sim:
         self.log = log
         self.connected = False
         self.pos = None            # dict lat, lon, alt_ft, hdg, gs_kt, wind_dir, wind_kt, t
+        self.info = None           # dict with the INFO_VARS keys
+        self.plan_path = ""        # .PLN file of the flight plan active in FSX
+        self.on_position = None    # called on the worker thread with every new position
+        self._plan_asked = 0.0
         self.readback = {}         # icao -> METAR returned by FSX
         self.last_error = ""
         self._h = None
@@ -112,6 +160,7 @@ class Sim:
         self._ReqStation = sig("SimConnect_WeatherRequestObservationAtStation", [H, U, C])
         self._SetRate = sig("SimConnect_WeatherSetDynamicUpdateRate", [H, U])
         self._LastPkt = sig("SimConnect_GetLastSentPacketID", [H, ctypes.POINTER(U)])
+        self._SysState = sig("SimConnect_RequestSystemState", [H, U, C])
         self._dll = d
 
     def _connect(self):
@@ -128,6 +177,13 @@ class Sim:
             self._AddDef(h, DEF_POS, n, u, DATATYPE_FLOAT64, 0.0, UNUSED)
         # Every 6th visual frame (~5-10 Hz) so the wind overlay follows turns smoothly.
         self._ReqData(h, REQ_POS, DEF_POS, OBJECT_ID_USER, PERIOD_VISUAL_FRAME, 0, 0, 5, 0)
+        # And once per second: the per-frame request sends nothing while FSX is paused.
+        self._ReqData(h, REQ_POS_SEC, DEF_POS, OBJECT_ID_USER, PERIOD_SECOND, 0, 0, 0, 0)
+        for _, name, unit in INFO_VARS:
+            self._AddDef(h, DEF_INFO, name, unit, DATATYPE_STRING64 if unit is None else DATATYPE_FLOAT64,
+                         0.0, UNUSED)
+        self._ReqData(h, REQ_INFO, DEF_INFO, OBJECT_ID_USER, PERIOD_SECOND, 0, 0, 0, 0)
+        self._plan_asked = 0.0
         self.connected = True
         self._created.clear()
         self._create_pkts.clear()
@@ -144,6 +200,8 @@ class Sim:
         self._h = None
         self.connected = False
         self.pos = None
+        self.info = None
+        self.plan_path = ""
         self._created.clear()
         self._custom_on = False
 
@@ -169,12 +227,19 @@ class Sim:
                     self._created.discard(self._create_pkts.pop(sendid))
                 if not self._diag_running:
                     self.log(self.last_error)
-            elif rid == RECV_SIMOBJECT_DATA and cb.value >= 40 + 7 * 8:
+            elif rid == RECV_SIMOBJECT_DATA and cb.value >= 40:
                 req = struct.unpack_from("<I", data, 12)[0]
-                if req == REQ_POS:
+                if req in (REQ_POS, REQ_POS_SEC) and cb.value >= 40 + 7 * 8:
                     lat, lon, alt, hdg, gs, wdir, wkt = struct.unpack_from("<7d", data, 40)
                     self.pos = {"lat": lat, "lon": lon, "alt_ft": alt, "hdg": hdg, "gs_kt": gs,
                                 "wind_dir": wdir, "wind_kt": wkt, "t": time.time()}
+                    if self.on_position:
+                        self.on_position(self.pos)
+                elif req == REQ_INFO and cb.value >= 40 + INFO_SIZE:
+                    self.info = parse_info(data[40:])
+            elif rid == RECV_SYSTEM_STATE and cb.value >= 24:
+                if struct.unpack_from("<I", data, 12)[0] == REQ_PLAN:
+                    self.plan_path = data[24:].split(b"\0", 1)[0].decode("mbcs", "replace")
             elif rid == RECV_WEATHER_OBS:
                 req = struct.unpack_from("<I", data, 12)[0]
                 txt = data[16:].split(b"\0", 1)[0].decode("ascii", "replace")
@@ -207,6 +272,9 @@ class Sim:
             except queue.Empty:
                 pass
             try:
+                if time.time() - self._plan_asked > PLAN_POLL_SECONDS:
+                    self._plan_asked = time.time()
+                    self._SysState(self._h, REQ_PLAN, b"FlightPlan")
                 if not self._dispatch():
                     self._disconnect()
             except Exception as e:
