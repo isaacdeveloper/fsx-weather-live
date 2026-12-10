@@ -13,10 +13,10 @@ from urllib.parse import urlparse
 
 from . import flight as flightmod
 from .i18n import SUPPORTED, t
-from .metar import summary
+from .metar import summary, weather_info
 
 DEFAULT_INTERVAL = 3
-MAX_STATIONS = 12
+MAX_STATIONS = 25
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
@@ -76,8 +76,9 @@ class Publisher:
             return None
         fl = app.flight_state()
         with app.lock:
-            # Each visitor picks a language, so the weather summaries go in all of them.
-            stations = [dict(public, summaries={lang: summary(s["_d"], lang) for lang in SUPPORTED})
+            # Each visitor picks a language, so the weather descriptions go in all of them.
+            stations = [dict(public, summaries={lang: summary(s["_d"], lang) for lang in SUPPORTED},
+                             texts={lang: weather_info(s["_d"], lang)["text"] for lang in SUPPORTED})
                         for s, public in zip(app.stations, app._public(app.stations[:MAX_STATIONS]))]
             updated = app.updated
         return {"pos": p, "flight": fl, "stations": stations, "updated": updated}

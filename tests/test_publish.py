@@ -132,7 +132,9 @@ class TestServer(unittest.TestCase):
                                     "lat": 40.47, "lon": -3.56}])
         self.fly(app, 40.0, -3.0)
         self.assertTrue(app.publisher.send_once(), app.publisher.error)
-        summaries = self.read()["state"]["stations"][0]["summaries"]
+        station = self.read()["state"]["stations"][0]
+        self.assertNotEqual(station["texts"]["es"], station["texts"]["en"])
+        summaries = station["summaries"]
         self.assertIn("Viento", summaries["es"])
         self.assertIn("Wind", summaries["en"])
 

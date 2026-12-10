@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-10
+
+### Added
+- The public flight page shows the weather like the desktop app: airport markers with weather symbol, temperature and wind, and a corner panel with the weather at the station nearest the aircraft. Up to 25 nearby stations are sent.
+
 ## [0.8.0] - 2026-12-10
 
 ### Added
