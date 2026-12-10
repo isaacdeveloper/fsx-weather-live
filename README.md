@@ -41,7 +41,7 @@ Running from another location? Set `simconnect_dll` in `config.json` to the full
 
 ## Share your flight on your website
 
-Visitors see a read-only map with your aircraft, the flown track, the expected route, flight data and the weather nearby. They cannot control anything. You need a web hosting with PHP 7.4 or newer and HTTPS; no database.
+Visitors see a read-only map with your aircraft, the flown track, the expected route, flight data and the weather nearby. They cannot control anything. The page works on phones and is in English or Spanish (following the visitor's browser, with a button to switch). You need a web hosting with PHP 7.4 or newer and HTTPS; no database.
 
 **On the server**
 
@@ -120,6 +120,8 @@ While injection is on, the log shows two checks (`+10s` and `+90s`) with the wea
 ```
 py -3 -m unittest discover -s tests
 ```
+
+The tests of the web server are skipped unless `php` is in the PATH.
 
 ## Data sources
 
