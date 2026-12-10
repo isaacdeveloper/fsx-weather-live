@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-10
+
+### Added
+- Copyright notice at the bottom of the local interface and the public flight page.
+
 ## [0.7.2] - 2026-12-10
 
 ### Fixed
