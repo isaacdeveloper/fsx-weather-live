@@ -337,7 +337,7 @@ const I18N = {
        calm: 'Calma', vrb: 'Variable', expand: 'Ampliar', collapse: 'Reducir',
        flLegend: 'Color de la línea según la altitud (pies)', flShowTrack: 'Recorrido hecho', flShowRoute: 'Ruta prevista',
        flClear: 'Borrar recorrido', flAlt: 'Altitud', flAgl: 'Sobre el suelo', flVs: 'Vel. vertical', flGs: 'Vel. suelo',
-       flIas: 'Vel. indicada', flTas: 'Vel. verdadera', flHdg: 'Rumbo', flTrack: 'Trayectoria', flWind: 'Viento', flOat: 'Temp. exterior',
+       flIas: 'Vel. indicada', flTas: 'Vel. verdadera', flHdg: 'Rumbo', flTrack: 'Trayectoria', flWind: 'Viento', flOat: 'Temp. exterior (SAT)', flTat: 'Temp. total (TAT)',
        flFuel: 'Combustible', flCruise: 'Crucero previsto', flLat: 'Latitud', flLon: 'Longitud', flFlown: 'Recorrido', flTime: 'Tiempo',
        flNext: 'Siguiente punto', flGround: 'En tierra',
        flEta: (dur, at) => `Faltan ${dur} (llegada ${at})`,
@@ -384,7 +384,7 @@ const I18N = {
        calm: 'Calm', vrb: 'Variable', expand: 'Expand', collapse: 'Collapse',
        flLegend: 'Line colour by altitude (feet)', flShowTrack: 'Flown track', flShowRoute: 'Expected route',
        flClear: 'Clear track', flAlt: 'Altitude', flAgl: 'Above ground', flVs: 'Vertical speed', flGs: 'Ground speed',
-       flIas: 'Indicated speed', flTas: 'True speed', flHdg: 'Heading', flTrack: 'Track', flWind: 'Wind', flOat: 'Outside temp.',
+       flIas: 'Indicated speed', flTas: 'True speed', flHdg: 'Heading', flTrack: 'Track', flWind: 'Wind', flOat: 'Outside temp. (SAT)', flTat: 'Total temp. (TAT)',
        flFuel: 'Fuel', flCruise: 'Planned cruise', flLat: 'Latitude', flLon: 'Longitude', flFlown: 'Flown', flTime: 'Time',
        flNext: 'Next waypoint', flGround: 'On ground',
        flEta: (dur, at) => `${dur} to go (arriving ${at})`,
@@ -675,6 +675,7 @@ function renderFlight(pos, fl) {
     add('flTrack', deg(i.track));
     add('flAgl', num(Math.max(0, i.agl_ft)) + ' ft');
     add('flOat', Math.round(i.oat_c) + ' °C');
+    add('flTat', Math.round(i.tat_c) + ' °C');
     add('flFuel', num(i.fuel_gal) + ' gal');
   }
   add('flWind', pos.wind_kt >= 1 ? deg(pos.wind_dir) + ' ' + Math.round(pos.wind_kt) + ' kt' : T('calm'));

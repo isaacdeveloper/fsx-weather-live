@@ -98,14 +98,14 @@ const I18N = {
        waiting: 'No hay ningún vuelo ahora mismo.', error: 'No se puede conectar con el servidor.', aircraft: 'Avión',
        eta: (dur, at) => `Faltan ${dur} (llegada ${at})`, next: 'Siguiente punto', ground: 'En tierra', calm: 'Calma',
        alt: 'Altitud', vs: 'Vel. vertical', gs: 'Vel. suelo', ias: 'Vel. indicada', hdg: 'Rumbo', agl: 'Sobre el suelo',
-       oat: 'Temp. exterior', wind: 'Viento', cruise: 'Crucero previsto', flown: 'Recorrido', time: 'Tiempo',
+       oat: 'Temp. exterior (SAT)', tat: 'Temp. total (TAT)', wind: 'Viento', cruise: 'Crucero previsto', flown: 'Recorrido', time: 'Tiempo',
        tas: 'Vel. verdadera', track: 'Trayectoria', fuel: 'Combustible', lat: 'Latitud', lon: 'Longitud'},
   en: {offline: 'Offline', watching: n => n === 1 ? '1 person watching this flight' : `${n} people watching this flight`, wxPlane: 'Weather at aircraft', windL: 'Wind', visL: 'Vis.', dewL: 'Dew pt', vrb: 'Variable', expand: 'Expand', collapse: 'Collapse',
        legend: 'Line colour by altitude (feet)', follow: 'Follow the aircraft', perma: 'Link to this flight', weather: 'Weather near the aircraft', live: 'Live', ended: ago => `No signal for ${ago}`,
        waiting: 'There is no flight right now.', error: 'Cannot reach the server.', aircraft: 'Aircraft',
        eta: (dur, at) => `${dur} to go (arriving ${at})`, next: 'Next waypoint', ground: 'On ground', calm: 'Calm',
        alt: 'Altitude', vs: 'Vertical speed', gs: 'Ground speed', ias: 'Indicated speed', hdg: 'Heading', agl: 'Above ground',
-       oat: 'Outside temp.', wind: 'Wind', cruise: 'Planned cruise', flown: 'Flown', time: 'Time',
+       oat: 'Outside temp. (SAT)', tat: 'Total temp. (TAT)', wind: 'Wind', cruise: 'Planned cruise', flown: 'Flown', time: 'Time',
        tas: 'True speed', track: 'Track', fuel: 'Fuel', lat: 'Latitude', lon: 'Longitude'}
 };
 // The visitor's choice, or else the browser's language.
@@ -247,7 +247,9 @@ function renderDetails(state, live) {
   if (i) cells.push([T.ias, num(i.ias_kt) + ' kt'], [T.tas, num(i.tas_kt) + ' kt'], ['Mach', Number(i.mach).toFixed(2)]);
   cells.push([T.hdg, deg(pos.hdg)]);
   if (i) cells.push([T.track, deg(i.track)], [T.agl, num(Math.max(0, i.agl_ft)) + ' ft'],
-                    [T.oat, Math.round(i.oat_c) + ' °C'], [T.fuel, num(i.fuel_gal) + ' gal']);
+                    [T.oat, Math.round(i.oat_c) + ' °C']);
+  if (i && i.tat_c != null) cells.push([T.tat, Math.round(i.tat_c) + ' °C']);   // older versions of the app do not send it
+  if (i) cells.push([T.fuel, num(i.fuel_gal) + ' gal']);
   cells.push([T.wind, pos.wind_kt >= 1 ? deg(pos.wind_dir) + ' ' + Math.round(pos.wind_kt) + ' kt' : T.calm]);
   if (plan && plan.cruise_ft) cells.push([T.cruise, num(plan.cruise_ft) + ' ft']);
   if (fl.flown) {

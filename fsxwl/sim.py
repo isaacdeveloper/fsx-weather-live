@@ -64,6 +64,7 @@ INFO_VARS = [
     ("agl_ft", b"Plane Alt Above Ground", b"feet"),
     ("on_ground", b"Sim On Ground", b"bool"),
     ("oat_c", b"Ambient Temperature", b"celsius"),
+    ("tat_c", b"Total Air Temperature", b"celsius"),
     ("fuel_gal", b"Fuel Total Quantity", b"gallons"),
     ("track", b"GPS Ground True Track", b"degrees"),
     ("gps_plan", b"GPS Is Active Flight Plan", b"bool"),

@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-11
+
+### Added
+- The flight data shows the total air temperature (TAT, the one on the cockpit display) next to the outside air temperature (SAT), in the app and on the public page.
+
 ## [0.11.2] - 2026-12-11
 
 ### Fixed
