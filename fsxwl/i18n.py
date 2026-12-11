@@ -12,6 +12,8 @@ STR = {
     "start": {"es": "Arrancando FSX Weather Live", "en": "Starting FSX Weather Live"},
     "ui_at": {"es": "Interfaz en http://localhost:{port}", "en": "Interface at http://localhost:{port}"},
     "fetch_fail": {"es": "No se pudo descargar el tiempo: {err}", "en": "Could not download weather: {err}"},
+    "aloft_fail": {"es": "No se pudo descargar el viento en altura (se envía solo el de superficie): {err}",
+                   "en": "Could not download winds aloft (sending ground wind only): {err}"},
     "fetched": {"es": "METAR descargados: {n} estaciones cerca de {lat:.2f}, {lon:.2f}",
                 "en": "METARs downloaded: {n} stations near {lat:.2f}, {lon:.2f}"},
     "note_nosend": {"es": "FSX no conectado: no se envía nada", "en": "FSX not connected: nothing sent"},

@@ -30,6 +30,7 @@ DEFAULTS = {
     "metar_type_keyword": False,
     "transition_seconds": 0,        # phase-in time FSX uses to reach each new METAR (0 = immediate)
     "freeze_dynamics": True,        # stop FSX evolving the injected weather on its own
+    "winds_aloft": True,            # also send the real wind at altitude (from open-meteo.com)
     "restore_dynamic_rate": 1,      # dynamic weather rate (0-5) set back when injection is disabled
     "overlay": True,                # always-on-top wind window (needs FSX in windowed mode)
     "overlay_alpha": 0.85,
@@ -134,15 +135,16 @@ class App:
             self.track.resume_later(flight.load_track(self.tracks_dir, path))
 
     # ---------- data ----------
-    def _build(self, raw_stations):
+    def _build(self, raw_stations, aloft=None):
         out = []
-        for s in raw_stations:
+        for i, s in enumerate(raw_stations):
             d = parse_metar(s["raw"])
             s = dict(s)
             s["_d"] = d
             s["sim_metar"] = to_simconnect(
                 s["icao"], d, include_type=self.cfg["metar_type_keyword"],
-                max_cloud_layers=self.cfg["max_cloud_layers"])
+                max_cloud_layers=self.cfg["max_cloud_layers"],
+                aloft=aloft[i] if aloft else None, elev_m=s.get("elev_m"))
             out.append(s)
         return out
 
@@ -163,11 +165,21 @@ class App:
             return (p["lat"], p["lon"]), True
         return self.center, False
 
+    def _winds_aloft(self, stations):
+        """Wind at altitude over each station; without it the weather is still sent, ground wind only."""
+        if not (self.cfg["winds_aloft"] and stations):
+            return None
+        try:
+            return net.winds_aloft([(s["lat"], s["lon"]) for s in stations])
+        except Exception as e:
+            self.log(t("aloft_fail", err=e))
+            return None
+
     def refresh(self):
         (lat, lon), from_sim = self.current_center()
         try:
             raw = net.metars_near(lat, lon, self.cfg["radius_km"], self.cfg["max_stations"])
-            stations = self._build(raw)
+            stations = self._build(raw, self._winds_aloft(raw))
         except Exception as e:
             with self.lock:
                 self.fetch_error = ("fetch_fail", {"err": e})

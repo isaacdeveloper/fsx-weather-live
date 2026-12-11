@@ -2,7 +2,7 @@
 
 Real-world weather for **Microsoft Flight Simulator X (Steam Edition)**, without the dead Microsoft weather servers.
 
-The app downloads free, public **METAR** reports from the NOAA Aviation Weather Center, shows them on a map next to your real aircraft position (read through SimConnect), refreshes every 5 minutes and can inject that weather into FSX.
+The app downloads free, public **METAR** reports from the NOAA Aviation Weather Center, shows them on a map next to your real aircraft position (read through SimConnect), refreshes every 5 minutes and can inject that weather into FSX, including the real wind at altitude from [Open-Meteo](https://open-meteo.com) (the app sends it the coordinates of the nearby weather stations).
 
 > Unofficial project. Not affiliated with or endorsed by Microsoft, Valve, NOAA or OpenStreetMap.
 
@@ -85,6 +85,7 @@ Each flight gets its own id and is stored as one JSON file on the server, delete
 | `metar_type_keyword` | `false` | See notes below; keep `false` |
 | `transition_seconds` | `0` | Seconds FSX takes to phase in each new METAR (`0` = immediately) |
 | `freeze_dynamics` | `true` | Stops FSX evolving the injected weather on its own (dynamic update rate 0) |
+| `winds_aloft` | `true` | Sends FSX the real wind at altitude, downloaded from Open-Meteo. With `false`, only the ground wind of each METAR |
 | `restore_dynamic_rate` | `1` | Dynamic weather rate (0-5) set back when injection is disabled |
 | `overlay` | `true` | Show the always-on-top wind window at startup |
 | `overlay_alpha` | `0.85` | Wind window opacity (0-1) |
@@ -128,4 +129,5 @@ The tests of the web server are skipped unless `php` is in the PATH.
 ## Data sources
 
 - Weather: [NOAA Aviation Weather Center](https://aviationweather.gov/data/api/)
+- Winds aloft: [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use)
 - Maps and geocoding: [OpenStreetMap](https://www.openstreetmap.org/) / Nominatim

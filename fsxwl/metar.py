@@ -4,7 +4,10 @@ The SimConnect format (SimConnect_WeatherSetObservation) is NOT standard
 METAR: it uses sections in a fixed order and its own syntax. Only the subset
 documented by Microsoft is emitted here:
 
-  ICAO [METAR] DDHHMMZ  DDDSSKT[GXX]  [DDDVDDD]  VIS  [WEATHER]  CLOUDS  TT/DD  Qhhhh
+  ICAO [METAR] DDHHMMZ  DDDSSKT[GXX]  [DDDVDDD]  [DDDSSKT&AnnnnNG ...]  VIS  [WEATHER]  CLOUDS  TT/DD  Qhhhh
+
+A METAR only reports the wind at the ground, which FSX applies to the first
+1,000 ft (&D305). Winds higher up go as extra "&A" layers (metres above sea level).
 
 If a value is missing, its section is omitted instead of being made up.
 """
@@ -12,6 +15,7 @@ import re
 from datetime import datetime, timezone
 from fractions import Fraction
 
+SURFACE_DEPTH_M = 305        # thickness of the surface wind layer (FSX's default)
 _KT_PER_UNIT = {"KT": 1.0, "MPS": 1.943844, "KMH": 0.539957}
 _SM_M = 1609.344
 
@@ -153,26 +157,39 @@ def _temp_token(v):
     return ("-" if v < 0 else "") + "%02d" % abs(v)
 
 
-def to_simconnect(icao, d, now=None, include_type=True, max_cloud_layers=3):
-    """Builds the METAR string in SimConnect format."""
+def _wind_dir_token(deg, kt):
+    # North is 360 in a METAR; 000 only goes with a calm (00000KT).
+    return "%03d" % ((deg % 360) or (360 if kt else 0))
+
+
+def to_simconnect(icao, d, now=None, include_type=True, max_cloud_layers=3, aloft=None, elev_m=None):
+    """Builds the METAR string in SimConnect format.
+
+    aloft: winds higher up as (metres above sea level, direction, knots), lowest first.
+    Those inside the surface layer of a station at elev_m (or below ground) are left out.
+    """
     now = now or datetime.now(timezone.utc)
     parts = [icao]
     if include_type:
         parts.append("METAR")
     parts.append(now.strftime("%d%H%MZ"))
 
+    floor = (elev_m or 0) + SURFACE_DEPTH_M
+    upper = [layer for layer in aloft or [] if layer[0] > floor]
+    depth = "&D%dNG" % SURFACE_DEPTH_M if upper else ""
     w = d.get("wind")
     if w:
-        # North is 360 in a METAR; 000 only goes with a calm (00000KT).
-        dd = "VRB" if w["dir"] is None else "%03d" % ((w["dir"] % 360) or (360 if w["kt"] else 0))
+        dd = "VRB" if w["dir"] is None else _wind_dir_token(w["dir"], w["kt"])
         s = "%s%02d" % (dd, min(w["kt"], 400))
         if w.get("gust_kt"):
             s += "G%02d" % min(w["gust_kt"], 400)
-        parts.append(s + "KT")
+        parts.append(s + "KT" + depth)
         if d.get("wind_var"):
             parts.append("%03dV%03d" % d["wind_var"])
     else:
-        parts.append("00000KT")
+        parts.append("00000KT" + depth)
+    for height, deg, kt in upper:
+        parts.append("%s%02dKT&A%dNG" % (_wind_dir_token(deg, kt), min(kt, 400), height))
 
     v = _vis_token(d.get("vis_m"))
     if v:

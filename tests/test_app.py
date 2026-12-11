@@ -26,6 +26,7 @@ class TestApp(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         net.metars_near = lambda lat, lon, r, n: [dict(s) for s in FAKE]
+        net.winds_aloft = lambda points: [[(800, 300, 15), (3000, 280, 35)] for _ in points]
         cls.tmp = tempfile.mkdtemp()
         cfg = dict(DEFAULTS, port=18765, simconnect_dll="no-existe.dll")
         cls.app = App(cls.tmp, cfg)
@@ -57,6 +58,25 @@ class TestApp(unittest.TestCase):
         self.assertNotIn("METAR", s["sim_metar"])  # FSX rejects it (WEATHER_INVALID_METAR)
         self.assertIn("Viento 270° a 12 kt", s["summary"])
         self.assertFalse(st["inject"]["enabled"])
+
+    def test_winds_aloft_are_sent_above_the_surface_layer(self):
+        metar = json.loads(self.get("/api/state"))["stations"][0]["sim_metar"]
+        # LEMD is at 610 m: the 800 m wind falls inside its surface layer and is left out.
+        self.assertIn("27012G22KT&D305NG 28035KT&A3000NG ", metar)
+        self.assertNotIn("&A800", metar)
+
+    def test_weather_still_loads_without_winds_aloft(self):
+        def boom(points):
+            raise OSError("no network")
+        old = net.winds_aloft
+        net.winds_aloft = boom
+        try:
+            self.app.refresh()
+            self.assertEqual(len(self.app.stations), 2)
+            self.assertNotIn("&A", self.app.stations[0]["sim_metar"])
+        finally:
+            net.winds_aloft = old
+            self.app.refresh()
 
     def test_index_served(self):
         self.assertIn(b"FSX Weather Live", self.get("/"))

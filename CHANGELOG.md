@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
+### Added
+- Real winds aloft: the wind at several altitudes (up to about 39,000 ft) is downloaded from [Open-Meteo](https://open-meteo.com) and sent to FSX with each station. Set `winds_aloft` to `false` in `config.json` to turn it off.
+
+### Fixed
+- FSX had no wind above about 1,000 ft, so the wind window showed "calm" and no arrow once airborne.
+
 ## [0.10.2] - 2026-12-11
 
 ### Changed

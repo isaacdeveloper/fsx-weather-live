@@ -1,4 +1,4 @@
-"""Downloads: NOAA METAR (no API key) and geocoding with Nominatim."""
+"""Downloads: NOAA METAR, winds aloft from Open-Meteo (no API keys) and geocoding with Nominatim."""
 import json
 import math
 import urllib.parse
@@ -7,6 +7,9 @@ import urllib.request
 UA = "FSXWeatherLive/0.3 (personal flight simulator tool)"
 NOAA = "https://aviationweather.gov/api/data/metar"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
+OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
+# Pressure levels asked for winds aloft: from about 2,500 ft up to about 39,000 ft.
+LEVELS_HPA = (925, 850, 700, 600, 500, 400, 300, 250, 200)
 
 
 def _get_json(url, timeout=20):
@@ -90,6 +93,37 @@ def thin_grid(stations, south, west, north, east, cols, rows):
         cy = int((s["lat"] - south) / height * rows)
         cells.setdefault((min(cx, cols - 1), min(max(cy, 0), rows - 1)), s)
     return list(cells.values())
+
+
+def winds_aloft(points):
+    """Current wind at several heights over each (lat, lon).
+
+    Returns one list per point, lowest first, of (height in metres above sea level, direction, knots).
+    """
+    if not points:
+        return []
+    names = ["%s_%dhPa" % (v, p) for p in LEVELS_HPA
+             for v in ("wind_speed", "wind_direction", "geopotential_height")]
+    url = OPEN_METEO + "?" + urllib.parse.urlencode({
+        "latitude": ",".join("%.2f" % lat for lat, _ in points),
+        "longitude": ",".join("%.2f" % lon for _, lon in points),
+        "current": ",".join(names), "wind_speed_unit": "kn"})
+    res = _get_json(url)
+    if isinstance(res, dict):        # a single point is not wrapped in a list
+        res = [res]
+    if not isinstance(res, list) or len(res) != len(points):
+        raise ValueError("unexpected answer from Open-Meteo")
+    out = []
+    for item in res:
+        cur = item.get("current") or {}
+        layers = []
+        for p in LEVELS_HPA:
+            kt, deg, height = (cur.get("%s_%dhPa" % (v, p))
+                               for v in ("wind_speed", "wind_direction", "geopotential_height"))
+            if all(isinstance(v, (int, float)) for v in (kt, deg, height)):
+                layers.append((int(round(height)), int(round(deg)) % 360, int(round(kt))))
+        out.append(sorted(layers))
+    return out
 
 
 def metars_by_ids(ids):
