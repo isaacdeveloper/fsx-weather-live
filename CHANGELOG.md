@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-11
+
+### Changed
+- Over the ocean the app no longer replaces FSX's global weather; it only updates the farther stations with the wind over the aircraft. FSX froze and closed shortly after receiving that global weather, so it was removed as a precaution.
+
 ## [0.12.1] - 2026-12-11
 
 ### Fixed

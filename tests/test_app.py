@@ -86,12 +86,11 @@ class TestApp(unittest.TestCase):
         try:
             self.app.refresh()
             self.assertEqual(len(asked[0]), 1)       # one point: where the aircraft is
-            self.assertTrue(self.app.sea_glob.startswith("GLOB "))
-            self.assertTrue(self.app.sea_glob.endswith("@@@ 98 -5 280 35 |"), self.app.sea_glob)
+            for s in self.app.stations:
+                self.assertTrue(s["sim_metar"].endswith("@@@ 98 -5 280 35 |"), s["sim_metar"])
         finally:
             net.metars_near, net.winds_aloft = old
             self.app.refresh()
-        self.assertIsNone(self.app.sea_glob)     # back over land
 
     def test_index_served(self):
         self.assertIn(b"FSX Weather Live", self.get("/"))

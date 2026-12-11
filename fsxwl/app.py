@@ -98,7 +98,6 @@ class App:
         self.inject = False
         self.inject_note = None
         self.custom = None        # active custom weather (see apply_custom)
-        self.sea_glob = None      # global weather for FSX while there are no stations nearby
         self.sim = Sim(cfg["simconnect_dll"], self.log)
         self.overlay = Overlay(self)
         self.track = flight.Track()
@@ -189,13 +188,6 @@ class App:
             at_sea = bool(raw) and factor > 1
             aloft = self._winds_aloft(raw, (lat, lon) if at_sea else None)
             stations = self._build(raw, aloft)
-            # Far from every station FSX would not pick up their weather: send the wind over
-            # the aircraft as FSX's global weather too.
-            sea_glob = None
-            if at_sea and aloft:
-                sea_glob = to_simconnect(
-                    "GLOB", stations[0]["_d"], include_type=self.cfg["metar_type_keyword"],
-                    max_cloud_layers=self.cfg["max_cloud_layers"], aloft=aloft[0])
         except Exception as e:
             with self.lock:
                 self.fetch_error = ("fetch_fail", {"err": e})
@@ -203,7 +195,6 @@ class App:
             return
         with self.lock:
             self.stations = stations
-            self.sea_glob = sea_glob
             self.updated = time.time()
             self.fetch_error = None
             self.last_fetch_pos = (lat, lon)
@@ -217,7 +208,6 @@ class App:
     def _push(self):
         with self.lock:
             stations = list(self.stations)
-            sea_glob = self.sea_glob
         if not self.sim.connected:
             self.inject_note = ("note_nosend", {})
             return
@@ -225,7 +215,7 @@ class App:
             self.inject_note = ("note_nostations", {})
             return
         secs = int(self.cfg["transition_seconds"])
-        self.sim.post(Sim.cmd_apply, stations, secs, bool(self.cfg["freeze_dynamics"]), sea_glob)
+        self.sim.post(Sim.cmd_apply, stations, secs, bool(self.cfg["freeze_dynamics"]))
         self.inject_note = ("note_sent", {"time": datetime.now().strftime("%H:%M:%S")})
         for delay in (10, 90):
             tm = threading.Timer(delay, self._check, args=("+%ds" % delay,))
