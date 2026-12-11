@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
+### Added
+- The public flight page shows how many people are watching the flight, in a red circle in the top left corner of the map. It updates as visitors arrive and leave. Upload `api.php` and `index.html` again to get it.
+
 ## [0.9.0] - 2026-12-10
 
 ### Added

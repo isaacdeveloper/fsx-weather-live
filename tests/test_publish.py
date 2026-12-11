@@ -161,6 +161,20 @@ class TestServer(unittest.TestCase):
         self.assertEqual(len(latest["points"]), 1)
         self.assertEqual(self.read(flight=first)["state"]["pos"]["lat"], 40.0)
 
+    def test_viewers_are_counted_as_they_come_and_go(self):
+        app = self.make_app()
+        self.fly(app, 40.0, -3.0)
+        app.publisher.send_once()
+        flight = self.read()["id"]
+        self.assertEqual(self.read()["viewers"], 0)             # no visitor id: not counted
+        self.assertEqual(self.read(v="visitor-one")["viewers"], 1)
+        self.assertEqual(self.read(v="visitor-one")["viewers"], 1)
+        self.assertEqual(self.read(v="visitor-two")["viewers"], 2)
+        self.assertEqual(self.read(flight=flight, v="visitor-one", bye=1)["viewers"], 1)
+        path = os.path.join(self.web, "data", "viewers-%s.json" % flight)
+        write(path, json.dumps({"visitor-two": int(time.time()) - 60}))    # closed without saying bye
+        self.assertEqual(self.read()["viewers"], 0)
+
     def test_nothing_sent_without_a_flight(self):
         app = self.make_app()
         self.assertFalse(app.publisher.send_once())

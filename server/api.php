@@ -4,6 +4,7 @@
  *
  *   POST api.php   (header X-API-Key)   the desktop app sends the aircraft's state and new track points
  *   GET  api.php?flight=ID&gen=G&n=N    anyone reads a flight (without "flight": the latest one)
+ *        &v=VISITOR                     counts that visitor as watching; with &bye=1, as gone
  *
  * No database: each flight is one JSON file in data/, deleted after "keep_hours".
  */
@@ -11,6 +12,8 @@
 const MAX_BODY = 1048576;     // bytes accepted in one POST
 const MAX_POINTS = 5000;      // track points kept per flight
 const LIVE_SECONDS = 20;      // without news for this long, a flight is no longer live
+const VIEWER_SECONDS = 10;    // a visitor not heard from for this long has left (the page asks every 3)
+const MAX_VIEWERS = 2000;     // visitors remembered per flight
 const DATA = __DIR__ . '/data';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -44,6 +47,27 @@ function write_json($path, $data) {
         @unlink($tmp);
         reply(['error' => 'cannot write in data/ (check the folder permissions)'], 500);
     }
+}
+
+// Notes that a visitor is watching a flight (or has left) and returns how many are.
+function count_viewers($id, $visitor, $leaving) {
+    $f = @fopen(DATA . "/viewers-$id.json", 'c+');
+    if (!$f || !flock($f, LOCK_EX)) {
+        return null;                              // the flight is still shown, just without the count
+    }
+    $seen = json_decode((string)stream_get_contents($f), true);
+    $now = time();
+    $seen = array_filter(is_array($seen) ? $seen : [], function ($t) use ($now) { return $now - $t <= VIEWER_SECONDS; });
+    if ($leaving) {
+        unset($seen[$visitor]);
+    } elseif ($visitor !== null && (isset($seen[$visitor]) || count($seen) < MAX_VIEWERS)) {
+        $seen[$visitor] = $now;
+    }
+    ftruncate($f, 0);
+    rewind($f);
+    fwrite($f, json_encode((object)$seen));
+    fclose($f);
+    return count($seen);
 }
 
 $config = is_file(__DIR__ . '/config.php') ? require __DIR__ . '/config.php' : [];
@@ -103,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     write_json(flight_file($id), $flight);
     write_json(DATA . '/current.json', ['id' => $id]);
 
-    foreach (glob(DATA . '/flight-*') ?: [] as $old) {
+    foreach (array_merge(glob(DATA . '/flight-*') ?: [], glob(DATA . '/viewers-*') ?: []) as $old) {
         if (time() - filemtime($old) > $keep) {
             @unlink($old);
         }
@@ -124,10 +148,12 @@ $flight = valid_id($id) ? read_json(flight_file($id)) : null;
 if (!$flight || time() - $flight['updated'] > $keep) {
     reply(['id' => null]);
 }
+$visitor = valid_id($_GET['v'] ?? null) ? $_GET['v'] : null;
+$viewers = count_viewers($flight['id'], $visitor, !empty($_GET['bye']));
 $n = (int)($_GET['n'] ?? 0);
 if ((int)($_GET['gen'] ?? -1) !== $flight['gen'] || $n < 0 || $n > count($flight['points'])) {
     $n = 0;
 }
 $age = max(0, time() - $flight['updated']);
-reply(['id' => $flight['id'], 'age' => $age, 'live' => $age <= LIVE_SECONDS, 'state' => $flight['state'],
+reply(['id' => $flight['id'], 'age' => $age, 'live' => $age <= LIVE_SECONDS, 'viewers' => $viewers, 'state' => $flight['state'],
        'gen' => $flight['gen'], 'from' => $n, 'points' => array_slice($flight['points'], $n)]);

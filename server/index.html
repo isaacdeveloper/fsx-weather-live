@@ -44,6 +44,9 @@
   #wxpanel .wind svg { flex: none; }
   #wxpanel .det { color: #475467; font-size: 12px; margin-top: 4px; }
   #wxpanel .tg { float: right; cursor: pointer; color: #667085; margin-left: 8px; font-size: 14px; }
+  #viewers { min-width: 36px; height: 36px; padding: 0 8px; border-radius: 18px; background: #e02424; color: #fff;
+             border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4); font: 700 15px/32px system-ui, Segoe UI, sans-serif;
+             text-align: center; font-variant-numeric: tabular-nums; cursor: default; }
   label { display: flex; gap: 6px; align-items: center; }
   .wpl { background: none; border: 0; box-shadow: none; padding: 0; font-size: 11px; font-weight: 700; color: #7a1fa2;
          text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
@@ -82,14 +85,14 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 const I18N = {
-  es: {wxPlane: 'Tiempo en el avión', windL: 'Viento', visL: 'Vis.', dewL: 'Rocío', vrb: 'Variable', expand: 'Ampliar', collapse: 'Reducir',
+  es: {watching: n => n === 1 ? '1 persona viéndolo en directo' : `${n} personas viéndolo en directo`, wxPlane: 'Tiempo en el avión', windL: 'Viento', visL: 'Vis.', dewL: 'Rocío', vrb: 'Variable', expand: 'Ampliar', collapse: 'Reducir',
        legend: 'Color de la línea según la altitud (pies)', follow: 'Seguir al avión', perma: 'Enlace a este vuelo', weather: 'Tiempo cerca del avión', live: 'En directo', ended: ago => `Sin señal desde hace ${ago}`,
        waiting: 'No hay ningún vuelo ahora mismo.', error: 'No se puede conectar con el servidor.', aircraft: 'Avión',
        eta: (dur, at) => `Faltan ${dur} (llegada ${at})`, next: 'Siguiente punto', ground: 'En tierra', calm: 'Calma',
        alt: 'Altitud', vs: 'Vel. vertical', gs: 'Vel. suelo', ias: 'Vel. indicada', hdg: 'Rumbo', agl: 'Sobre el suelo',
        oat: 'Temp. exterior', wind: 'Viento', cruise: 'Crucero previsto', flown: 'Recorrido', time: 'Tiempo',
        tas: 'Vel. verdadera', track: 'Trayectoria', fuel: 'Combustible', lat: 'Latitud', lon: 'Longitud'},
-  en: {wxPlane: 'Weather at aircraft', windL: 'Wind', visL: 'Vis.', dewL: 'Dew pt', vrb: 'Variable', expand: 'Expand', collapse: 'Collapse',
+  en: {watching: n => n === 1 ? '1 person watching live' : `${n} people watching live`, wxPlane: 'Weather at aircraft', windL: 'Wind', visL: 'Vis.', dewL: 'Dew pt', vrb: 'Variable', expand: 'Expand', collapse: 'Collapse',
        legend: 'Line colour by altitude (feet)', follow: 'Follow the aircraft', perma: 'Link to this flight', weather: 'Weather near the aircraft', live: 'Live', ended: ago => `No signal for ${ago}`,
        waiting: 'There is no flight right now.', error: 'Cannot reach the server.', aircraft: 'Aircraft',
        eta: (dur, at) => `${dur} to go (arriving ${at})`, next: 'Next waypoint', ground: 'On ground', calm: 'Calm',
@@ -116,8 +119,18 @@ const num = v => Math.round(Number(v) || 0).toLocaleString(lang);
 const deg = v => String(((Math.round(v) % 360) + 360) % 360 || 360).padStart(3, '0') + '°';
 const hhmm = secs => { const m = Math.max(0, Math.round(secs / 60)); return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min'; };
 
-const map = L.map('map').setView([40, 0], 3);
+const map = L.map('map', {zoomControl: false}).setView([40, 0], 3);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(map);
+
+// Red circle in the top left corner: how many people have this flight open right now.
+const viewersBadge = L.control({position: 'topleft'});
+viewersBadge.onAdd = () => {
+  const d = L.DomUtil.create('div'); d.id = 'viewers'; d.style.display = 'none';
+  L.DomEvent.disableClickPropagation(d);
+  return d;
+};
+viewersBadge.addTo(map);
+L.control.zoom().addTo(map);   // added after the badge, so it sits below it
 
 // Copyright notice on top of the map.
 const copyright = L.control({position: 'bottomleft'});
@@ -357,11 +370,31 @@ function renderPanel() {
 // index.html?flight=ID follows that flight; without it, always the latest one.
 const wanted = new URLSearchParams(location.search).get('flight') || '';
 
+// Random id of this tab, so the server can count who is watching.
+const visitor = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+function showViewers(n) {
+  const el = $('viewers');
+  el.style.display = n ? '' : 'none';
+  if (!n) return;
+  el.textContent = n;
+  el.title = T.watching(n);
+  el.setAttribute('aria-label', el.title);
+}
+// A closed or hidden tab stops counting at once; if this message is lost, the server drops it a few seconds later.
+function leave() {
+  if (flightId) fetch('api.php?' + new URLSearchParams({flight: flightId, v: visitor, bye: 1}), {keepalive: true}).catch(() => {});
+}
+addEventListener('pagehide', leave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else tick(); });
+
 async function tick() {
   if (busy) return;
   busy = true;
   try {
-    const r = await (await fetch('api.php?' + new URLSearchParams({flight: wanted, gen, n: track.length}), {cache: 'no-store'})).json();
+    const query = {flight: wanted, gen, n: track.length};
+    if (!document.hidden) query.v = visitor;
+    const r = await (await fetch('api.php?' + new URLSearchParams(query), {cache: 'no-store'})).json();
+    showViewers(r.viewers);
     if (!r.id) { setStatus(T.waiting, false); return; }
     if (r.id !== flightId) {
       const first = flightId === null;
@@ -383,6 +416,7 @@ async function tick() {
     lastPos = state.pos;
     renderPanel();
   } catch (e) {
+    showViewers(0);
     setStatus(T.error, false);
   } finally { busy = false; }
 }

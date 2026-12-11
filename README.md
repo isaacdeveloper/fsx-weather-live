@@ -43,7 +43,7 @@ Running from another location? Set `simconnect_dll` in `config.json` to the full
 
 ## Share your flight on your website
 
-Visitors see a read-only map with your aircraft, the flown track, the expected route, flight data and the weather nearby. They cannot control anything. The page works on phones and is in English or Spanish (following the visitor's browser, with a button to switch). You need a web hosting with PHP 7.4 or newer and HTTPS; no database.
+Visitors see a read-only map with your aircraft, the flown track, the expected route, flight data and the weather nearby, plus how many people are watching at that moment. They cannot control anything. The page works on phones and is in English or Spanish (following the visitor's browser, with a button to switch). You need a web hosting with PHP 7.4 or newer and HTTPS; no database.
 
 **On the server**
 
