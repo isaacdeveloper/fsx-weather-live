@@ -127,11 +127,11 @@ const num = v => Math.round(Number(v) || 0).toLocaleString(lang);
 const deg = v => String(((Math.round(v) % 360) + 360) % 360 || 360).padStart(3, '0') + '°';
 const hhmm = secs => { const m = Math.max(0, Math.round(secs / 60)); return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min'; };
 
-const map = L.map('map', {zoomControl: false}).setView([40, 0], 3);
+const map = L.map('map').setView([40, 0], 3);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(map);
 
-// Like a video stream, in the top left corner: whether the flight is live and how many people are watching it.
-const viewersBadge = L.control({position: 'topleft'});
+// Like a video stream, in the bottom right corner: whether the flight is live and how many people are watching it.
+const viewersBadge = L.control({position: 'bottomright'});
 viewersBadge.onAdd = () => {
   const d = L.DomUtil.create('div'); d.id = 'viewers'; d.style.display = 'none';
   d.innerHTML = '<span class="tag"></span><span class="num"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><b></b></span>';
@@ -139,7 +139,6 @@ viewersBadge.onAdd = () => {
   return d;
 };
 viewersBadge.addTo(map);
-L.control.zoom().addTo(map);   // added after the badge, so it sits below it
 
 // Copyright notice on top of the map.
 const copyright = L.control({position: 'bottomleft'});

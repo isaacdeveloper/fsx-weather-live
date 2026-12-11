@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-11
+
+### Changed
+- The live badge with the viewer count is now in the bottom right corner of the map.
+
 ## [0.10.1] - 2026-12-11
 
 ### Changed
