@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-11
+
+### Fixed
+- Winds aloft did not reach FSX: it kept only the highest layer and used it as the ground wind. They are now sent in the format FSX understands, together with the temperature at each altitude.
+
 ## [0.11.0] - 2026-12-11
 
 ### Added

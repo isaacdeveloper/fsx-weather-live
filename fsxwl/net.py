@@ -96,14 +96,15 @@ def thin_grid(stations, south, west, north, east, cols, rows):
 
 
 def winds_aloft(points):
-    """Current wind at several heights over each (lat, lon).
+    """Current wind and temperature at several heights over each (lat, lon).
 
-    Returns one list per point, lowest first, of (height in metres above sea level, direction, knots).
+    Returns one list per point, lowest first, of
+    (height in metres above sea level, wind direction, knots, temperature in °C).
     """
     if not points:
         return []
-    names = ["%s_%dhPa" % (v, p) for p in LEVELS_HPA
-             for v in ("wind_speed", "wind_direction", "geopotential_height")]
+    fields = ("geopotential_height", "wind_direction", "wind_speed", "temperature")
+    names = ["%s_%dhPa" % (v, p) for p in LEVELS_HPA for v in fields]
     url = OPEN_METEO + "?" + urllib.parse.urlencode({
         "latitude": ",".join("%.2f" % lat for lat, _ in points),
         "longitude": ",".join("%.2f" % lon for _, lon in points),
@@ -118,10 +119,10 @@ def winds_aloft(points):
         cur = item.get("current") or {}
         layers = []
         for p in LEVELS_HPA:
-            kt, deg, height = (cur.get("%s_%dhPa" % (v, p))
-                               for v in ("wind_speed", "wind_direction", "geopotential_height"))
-            if all(isinstance(v, (int, float)) for v in (kt, deg, height)):
-                layers.append((int(round(height)), int(round(deg)) % 360, int(round(kt))))
+            values = [cur.get("%s_%dhPa" % (v, p)) for v in fields]
+            if all(isinstance(v, (int, float)) for v in values):
+                height, deg, kt, temp = (int(round(v)) for v in values)
+                layers.append((height, deg % 360, kt, temp))
         out.append(sorted(layers))
     return out
 
