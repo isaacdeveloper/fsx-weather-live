@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-11
+
+### Fixed
+- If FSX crashed or was killed, the app did not notice: it kept showing old flight data, the wind window waited for FSX forever and the weather panel showed a station thousands of km away. It now reconnects by itself.
+
 ## [0.12.0] - 2026-12-11
 
 ### Added

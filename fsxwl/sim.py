@@ -38,6 +38,9 @@ PERIOD_VISUAL_FRAME = 3
 PERIOD_SECOND = 4
 OBJECT_ID_USER = 0
 UNUSED = 0xFFFFFFFF
+# What every call returns once FSX is gone without saying goodbye (crash or killed):
+# STATUS_PIPE_BROKEN, STATUS_PIPE_CLOSING, STATUS_PIPE_DISCONNECTED.
+PIPE_LOST = {0xC000014B, 0xC00000B1, 0xC00000B0}
 
 DEF_POS, REQ_POS = 1, 1
 DEF_INFO, REQ_INFO = 2, 2
@@ -239,6 +242,7 @@ class Sim:
         self.clock.reset()
         self._created.clear()
         self._custom_on = False
+        self._glob_orig = None     # belongs to the FSX that just went away
 
     def _flight_file(self, path, saved):
         self.clock.sync(path)
@@ -250,7 +254,10 @@ class Sim:
             ptr = ctypes.c_void_p()
             cb = ctypes.c_uint32()
             hr = self._Next(self._h, ctypes.byref(ptr), ctypes.byref(cb))
-            if hr != 0 or not ptr.value:
+            if (hr & 0xFFFFFFFF) in PIPE_LOST:
+                self.log(t("sim_quit"))
+                return False
+            if hr != 0 or not ptr.value:      # nothing waiting
                 return True
             data = ctypes.string_at(ptr.value, cb.value)
             _size, _ver, rid = struct.unpack_from("<III", data, 0)

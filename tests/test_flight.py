@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from fsxwl.sim import Sim  # noqa: E402
 from fsxwl import flight  # noqa: E402
 from fsxwl.flight import FlightClock, Track, load_track, save_track, saved_flight_time  # noqa: E402
 from fsxwl.sim import INFO_SIZE, INFO_VARS, clean_title, parse_info, text_size  # noqa: E402
@@ -236,6 +237,18 @@ class TestSavedTrack(unittest.TestCase):
         self.assertIsNone(load_track(self.dir, self.flt))
         self.assertIsNone(load_track(self.dir, "never saved.FLT"))
 
+
+class TestLostConnection(unittest.TestCase):
+    def sim(self, hr):
+        sim = Sim("none.dll", lambda m: None)
+        sim._Next = lambda *a: hr
+        return sim
+
+    def test_fsx_gone_without_goodbye_disconnects(self):
+        self.assertFalse(self.sim(-0x3FFFFEB5)._dispatch())    # 0xC000014B as a signed HRESULT
+
+    def test_no_message_waiting_keeps_the_connection(self):
+        self.assertTrue(self.sim(-0x7FFFBFFB)._dispatch())     # E_FAIL
 
 if __name__ == "__main__":
     unittest.main()
