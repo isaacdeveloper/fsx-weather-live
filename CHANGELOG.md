@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-11
+
+### Changed
+- The viewer count looks like a video stream: a red "Live" label with a pulsing dot next to an eye and the number of viewers. It turns grey when the flight has no signal.
+
 ## [0.10.0] - 2026-12-11
 
 ### Added
