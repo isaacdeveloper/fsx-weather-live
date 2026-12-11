@@ -97,6 +97,10 @@ STR = {
                   "en": "remote.json: the url must start with https://"},
     "pub_nokey": {"es": "remote.json: pon en api_key la misma clave que en el servidor (16 caracteres o más)",
                   "en": "remote.json: set api_key to the same key as on the server (16+ characters)"},
+    # --- weather radar ---
+    "rd_title": {"es": "RADAR", "en": "RADAR"},
+    "rd_scan": {"es": "Escaneando…", "en": "Scanning…"},
+    "rd_clear": {"es": "Sin nubes en este alcance", "en": "No clouds in range"},
     # --- wind overlay ---
     "ov_title": {"es": "VIENTO", "en": "WIND"},
     "ov_nosim": {"es": "Esperando a FSX…", "en": "Waiting for FSX…"},

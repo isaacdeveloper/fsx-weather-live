@@ -22,6 +22,7 @@ The app downloads free, public **METAR** reports from the NOAA Aviation Weather 
 - Corner panel with the weather at the station nearest your aircraft: condition, temperature, wind, visibility, dew point and QNH.
 - **Create my weather**: a visual editor to make your own conditions and send them to FSX. Drag the compass arrow to set where the wind comes from (it shows your aircraft and the headwind/tailwind and crosswind you will get), set speed, gusts and variation, visibility, weather (rain, snow, thunderstorms, fog, freezing rain...), up to 3 cloud layers (with CB), temperature, dew point and QNH. Apply it to the whole area (nearby stations plus FSX's global station) or to a single airport, immediately or phased in over 1-15 minutes. It has presets (CAVOK, crosswind practice, low IFR, fog, thunderstorm, snowstorm...), can start from an airport's real METAR, and lets you save your own weathers in the browser. Applying custom weather turns real-weather injection off and vice versa; "Remove" gives FSX its own weather back (including its original global weather).
 - Always-on-top wind window: shows the wind FSX has at the aircraft relative to its nose, with headwind/tailwind and crosswind components. FSX must run in windowed mode (Alt+Enter) for it to appear on top; drag it with the left button, right-click hides it, and the "Wind window" checkbox in the web UI shows it again.
+- **Weather radar**: a floating window that looks like an airliner's navigation display, with compass arc, ground and true airspeed, wind, next GPS waypoint and the clouds FSX has ahead of your aircraft (green thin, yellow medium, red thick, counting all altitudes). Drag it anywhere, resize it from any corner, press "—" to leave only its title bar, and change the range (10/20/40 NM) with its button or the mouse wheel. It remembers where you left it; "✕" hides it and the "Weather radar" checkbox in the web UI shows it again. It shows the clouds of the simulator, which FSX only creates some 20 NM around the aircraft. FSX must run in windowed mode.
 - **Live flight on your website**: upload a small PHP folder to your hosting and anyone with the link can follow your flight in real time (see below).
 - English / Spanish interface (toggle in the UI or `"language"` in `config.json`).
 - Python standard library only: nothing to install.
@@ -90,6 +91,7 @@ Each flight gets its own id and is stored as one JSON file on the server, delete
 | `overlay` | `true` | Show the always-on-top wind window at startup |
 | `overlay_alpha` | `0.85` | Wind window opacity (0-1) |
 | `overlay_x` / `overlay_y` | `40` / `40` | Wind window screen position at startup |
+| `radar` | `true` | Show the weather radar window at startup |
 | `simconnect_dll` | `"auto"` | `"auto"` = `..\SimConnect.dll`, or a full path |
 
 ## Notes on the SimConnect METAR format

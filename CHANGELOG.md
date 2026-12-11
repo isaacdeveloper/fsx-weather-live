@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-11
+
+### Added
+- Weather radar: a floating window with the clouds FSX has ahead of the aircraft, laid out like the navigation display of an airliner (compass arc, speeds, wind, next waypoint) and coloured by how thick they are, at 10, 20 or 40 NM. Drag it anywhere, resize it from any corner and collapse it to its title bar. It remembers its position and size.
+
 ## [0.12.2] - 2026-12-11
 
 ### Changed

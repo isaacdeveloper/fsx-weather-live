@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 
+from . import radar
 from .flight import FlightClock
 from .i18n import t
 
@@ -33,6 +34,7 @@ EXC_NAMES = [
 RECV_EXCEPTION, RECV_OPEN, RECV_QUIT, RECV_SIMOBJECT_DATA, RECV_WEATHER_OBS = 1, 2, 3, 8, 10
 RECV_SYSTEM_STATE = 15
 RECV_EVENT_FILENAME = 6
+RECV_CLOUD_STATE = 11
 DATATYPE_FLOAT64, DATATYPE_STRING64, DATATYPE_STRING256 = 4, 7, 9
 PERIOD_VISUAL_FRAME = 3
 PERIOD_SECOND = 4
@@ -50,6 +52,7 @@ REQ_FLIGHT = 5
 EVT_FLIGHT_LOADED, EVT_FLIGHT_SAVED = 1, 2
 PLAN_POLL_SECONDS = 5
 REQ_WX_BASE = 1000
+REQ_CLOUD_BASE = 10000     # weather radar: one id per altitude band of each sweep
 
 # Extra aircraft and GPS data shown in the flight panel, read once per second: (key, SimConnect variable, unit).
 # A unit of None means a text variable.
@@ -125,6 +128,10 @@ class Sim:
         self.on_position = None    # called on the worker thread with every new position
         self.on_flight = None      # called with (.FLT path, True if saved / False if loaded)
         self._plan_asked = 0.0
+        self.radar_range = 0       # NM the radar window is showing (0 = nobody is looking)
+        self.radar = None          # last complete sweep: dict lat, lon, range, levels, t
+        self._sweep = None         # sweep waiting for its replies
+        self._sweeps = 0
         self.readback = {}         # icao -> METAR returned by FSX
         self.last_error = ""
         self._h = None
@@ -191,6 +198,7 @@ class Sim:
         self._LastPkt = sig("SimConnect_GetLastSentPacketID", [H, ctypes.POINTER(U)])
         self._SysState = sig("SimConnect_RequestSystemState", [H, U, C])
         self._Subscribe = sig("SimConnect_SubscribeToSystemEvent", [H, U, C])
+        self._CloudState = sig("SimConnect_WeatherRequestCloudState", [H, U, F, F, F, F, F, F, U])
         self._dll = d
 
     def _connect(self):
@@ -238,6 +246,8 @@ class Sim:
         self.connected = False
         self.pos = None
         self.info = None
+        self.radar = None
+        self._sweep = None
         self.plan_path = ""
         self.clock.reset()
         self._created.clear()
@@ -248,6 +258,31 @@ class Sim:
         self.clock.sync(path)
         if self.on_flight:
             self.on_flight(path, saved)
+
+    def _radar_poll(self):
+        """Asks FSX for the clouds around the aircraft while the radar window is open."""
+        rng, pos = self.radar_range, self.pos
+        if not rng or not pos:
+            return
+        last = self._sweep
+        if last and last["range"] == rng and time.time() - last["t"] < radar.SWEEP_SECONDS:
+            return
+        self._sweeps = (self._sweeps + 1) % 1000
+        first = REQ_CLOUD_BASE + self._sweeps * len(radar.BANDS)
+        self._sweep = {"first": first, "bands": {}, "range": rng, "lat": pos["lat"], "lon": pos["lon"],
+                       "t": time.time()}
+        south, west, north, east = radar.box(pos["lat"], pos["lon"], rng)
+        for i, (low, high) in enumerate(radar.BANDS):
+            self._CloudState(self._h, first + i, south, west, low, north, east, high, 0)
+
+    def _cloud_reply(self, req, grid):
+        sw = self._sweep
+        if not sw or not 0 <= req - sw["first"] < len(radar.BANDS) or len(grid) != radar.CELLS ** 2:
+            return      # late reply of an older sweep
+        sw["bands"][req - sw["first"]] = grid
+        if len(sw["bands"]) == len(radar.BANDS):
+            self.radar = {"lat": sw["lat"], "lon": sw["lon"], "range": sw["range"], "t": sw["t"],
+                          "levels": radar.smooth(radar.levels(list(sw["bands"].values())))}
 
     def _dispatch(self):
         for _ in range(200):
@@ -297,6 +332,9 @@ class Sim:
                 if event in (EVT_FLIGHT_LOADED, EVT_FLIGHT_SAVED):
                     self._flight_file(data[24:284].split(b"\0", 1)[0].decode("mbcs", "replace"),
                                       event == EVT_FLIGHT_SAVED)
+            elif rid == RECV_CLOUD_STATE and cb.value > 20:
+                req, size = struct.unpack_from("<II", data, 12)
+                self._cloud_reply(req, data[20:20 + size])
             elif rid == RECV_WEATHER_OBS:
                 req = struct.unpack_from("<I", data, 12)[0]
                 txt = data[16:].split(b"\0", 1)[0].decode("ascii", "replace")
@@ -332,6 +370,7 @@ class Sim:
                 if time.time() - self._plan_asked > PLAN_POLL_SECONDS:
                     self._plan_asked = time.time()
                     self._SysState(self._h, REQ_PLAN, b"FlightPlan")
+                self._radar_poll()
                 if not self._dispatch():
                     self._disconnect()
             except Exception as e:

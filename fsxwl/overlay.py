@@ -62,6 +62,10 @@ class Overlay:
         self.c.bind("<Button-3>", lambda e: self.set_visible(False))
         self._shown = True
         self._tick()
+        try:
+            self.app.radar.attach(root)     # same thread: Tk allows only one
+        except Exception as e:
+            self.app.log(t("ov_fail", err=e))
         root.mainloop()
 
     def _on_drag(self, e):

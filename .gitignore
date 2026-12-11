@@ -6,4 +6,5 @@ remote.json
 server/config.php
 server/data/
 tracks/
+radar.json
 *.pyc

@@ -13,6 +13,7 @@ from . import custom, flight, net, publish
 from .i18n import SUPPORTED, get_lang, set_lang, t
 from .metar import parse_metar, to_simconnect, summary, weather_info
 from .overlay import Overlay
+from .radar import RadarWindow
 from .sim import Sim
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +37,7 @@ DEFAULTS = {
     "overlay_alpha": 0.85,
     "overlay_x": 40,
     "overlay_y": 40,
+    "radar": True,                  # floating weather radar window
     "simconnect_dll": "auto",
 }
 
@@ -99,6 +101,7 @@ class App:
         self.inject_note = None
         self.custom = None        # active custom weather (see apply_custom)
         self.sim = Sim(cfg["simconnect_dll"], self.log)
+        self.radar = RadarWindow(self)
         self.overlay = Overlay(self)
         self.track = flight.Track()
         self.sim.on_position = self.track.add
@@ -401,6 +404,7 @@ class App:
                 "inject": {"enabled": self.inject, "note": self._render(self.inject_note)},
                 "update_minutes": self.cfg["update_minutes"],
                 "overlay": self.overlay.visible,
+                "radar": self.radar.visible,
                 "publish": self.publisher.status(),
                 "custom": ({"active": True, "scope": self.custom["scope"], "icao": self.custom["icao"],
                             "metar": self.custom["metar"], "form": self.custom["form"],
@@ -568,6 +572,9 @@ def make_handler(app):
                 return self._json({"ok": True})
             if self.path == "/api/overlay":
                 app.overlay.set_visible(bool(data.get("enabled")))
+                return self._json({"ok": True})
+            if self.path == "/api/radar":
+                app.radar.set_visible(bool(data.get("enabled")))
                 return self._json({"ok": True})
             if self.path == "/api/diag":
                 return self._json({"ok": True, "msg": app.diag()})
