@@ -78,6 +78,21 @@ class TestApp(unittest.TestCase):
             net.winds_aloft = old
             self.app.refresh()
 
+    def test_open_sea_uses_the_wind_over_the_aircraft(self):
+        old = net.metars_near, net.winds_aloft
+        asked = []
+        net.metars_near = lambda lat, lon, r, n: [dict(s) for s in FAKE] if r > 250 else []
+        net.winds_aloft = lambda points: asked.append(points) or [[(3000, 280, 35, -5)] for _ in points]
+        try:
+            self.app.refresh()
+            self.assertEqual(len(asked[0]), 1)       # one point: where the aircraft is
+            self.assertTrue(self.app.sea_glob.startswith("GLOB "))
+            self.assertTrue(self.app.sea_glob.endswith("@@@ 98 -5 280 35 |"), self.app.sea_glob)
+        finally:
+            net.metars_near, net.winds_aloft = old
+            self.app.refresh()
+        self.assertIsNone(self.app.sea_glob)     # back over land
+
     def test_index_served(self):
         self.assertIn(b"FSX Weather Live", self.get("/"))
 

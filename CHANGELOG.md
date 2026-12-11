@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-11
+
+### Fixed
+- Over the ocean, with no weather station within `radius_km`, nothing was sent to FSX. The app now looks further away and sends the wind at altitude over the aircraft.
+- The injection panel said "FSX not connected" when the real problem was that there were no stations nearby.
+
 ## [0.11.1] - 2026-12-11
 
 ### Fixed

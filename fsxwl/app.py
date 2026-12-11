@@ -98,6 +98,7 @@ class App:
         self.inject = False
         self.inject_note = None
         self.custom = None        # active custom weather (see apply_custom)
+        self.sea_glob = None      # global weather for FSX while there are no stations nearby
         self.sim = Sim(cfg["simconnect_dll"], self.log)
         self.overlay = Overlay(self)
         self.track = flight.Track()
@@ -165,11 +166,14 @@ class App:
             return (p["lat"], p["lon"]), True
         return self.center, False
 
-    def _winds_aloft(self, stations):
-        """Wind at altitude over each station; without it the weather is still sent, ground wind only."""
+    def _winds_aloft(self, stations, at=None):
+        """Wind at altitude over each station (or, for all of them, the one over the point `at`).
+        Without it the weather is still sent, ground wind only."""
         if not (self.cfg["winds_aloft"] and stations):
             return None
         try:
+            if at:
+                return net.winds_aloft([at]) * len(stations)
             return net.winds_aloft([(s["lat"], s["lon"]) for s in stations])
         except Exception as e:
             self.log(t("aloft_fail", err=e))
@@ -178,8 +182,20 @@ class App:
     def refresh(self):
         (lat, lon), from_sim = self.current_center()
         try:
-            raw = net.metars_near(lat, lon, self.cfg["radius_km"], self.cfg["max_stations"])
-            stations = self._build(raw, self._winds_aloft(raw))
+            for factor in (1, 3, 8):      # over the ocean the closest station may be very far
+                raw = net.metars_near(lat, lon, self.cfg["radius_km"] * factor, self.cfg["max_stations"])
+                if raw:
+                    break
+            at_sea = bool(raw) and factor > 1
+            aloft = self._winds_aloft(raw, (lat, lon) if at_sea else None)
+            stations = self._build(raw, aloft)
+            # Far from every station FSX would not pick up their weather: send the wind over
+            # the aircraft as FSX's global weather too.
+            sea_glob = None
+            if at_sea and aloft:
+                sea_glob = to_simconnect(
+                    "GLOB", stations[0]["_d"], include_type=self.cfg["metar_type_keyword"],
+                    max_cloud_layers=self.cfg["max_cloud_layers"], aloft=aloft[0])
         except Exception as e:
             with self.lock:
                 self.fetch_error = ("fetch_fail", {"err": e})
@@ -187,6 +203,7 @@ class App:
             return
         with self.lock:
             self.stations = stations
+            self.sea_glob = sea_glob
             self.updated = time.time()
             self.fetch_error = None
             self.last_fetch_pos = (lat, lon)
@@ -200,11 +217,15 @@ class App:
     def _push(self):
         with self.lock:
             stations = list(self.stations)
-        if not (self.sim.connected and stations):
+            sea_glob = self.sea_glob
+        if not self.sim.connected:
             self.inject_note = ("note_nosend", {})
             return
+        if not stations:
+            self.inject_note = ("note_nostations", {})
+            return
         secs = int(self.cfg["transition_seconds"])
-        self.sim.post(Sim.cmd_apply, stations, secs, bool(self.cfg["freeze_dynamics"]))
+        self.sim.post(Sim.cmd_apply, stations, secs, bool(self.cfg["freeze_dynamics"]), sea_glob)
         self.inject_note = ("note_sent", {"time": datetime.now().strftime("%H:%M:%S")})
         for delay in (10, 90):
             tm = threading.Timer(delay, self._check, args=("+%ds" % delay,))

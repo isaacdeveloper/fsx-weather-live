@@ -17,6 +17,8 @@ STR = {
     "fetched": {"es": "METAR descargados: {n} estaciones cerca de {lat:.2f}, {lon:.2f}",
                 "en": "METARs downloaded: {n} stations near {lat:.2f}, {lon:.2f}"},
     "note_nosend": {"es": "FSX no conectado: no se envía nada", "en": "FSX not connected: nothing sent"},
+    "note_nostations": {"es": "No hay estaciones meteorológicas cerca: no se envía nada",
+                        "en": "No weather stations nearby: nothing sent"},
     "note_sent": {"es": "Enviado a FSX a las {time}", "en": "Sent to FSX at {time}"},
     "note_wait": {"es": "FSX no conectado (se aplicará cuando conecte)",
                   "en": "FSX not connected (will apply once it connects)"},
