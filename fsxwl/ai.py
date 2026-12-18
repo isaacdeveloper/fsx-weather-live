@@ -1,18 +1,25 @@
-"""Questions to Claude through the Anthropic Messages API.
+"""Questions to Claude, only when the pilot types one.
 
-The key is read from the ANTHROPIC_API_KEY environment variable or from coach.json (never from
-config.json, which is committed). What is sent: the aircraft's name, its procedures, the flight
-state (speeds, altitude, configuration, weight, wind) and the nearest METAR, plus your questions.
-Position and route are not sent.
+By default they go through the Claude Code installed on this PC (`claude -p`), which uses the
+session you already have open: no key to store. Without it, the Anthropic Messages API is used with a
+key from the ANTHROPIC_API_KEY environment variable or from coach.json (never from config.json, which
+is committed). What is sent: the aircraft's name, its procedures, the flight state (speeds, altitude,
+configuration, weight, wind) and the nearest METAR, plus your questions. Position and route are not sent.
 """
 import json
 import os
+import shutil
+import subprocess
+import sys
+import tempfile
 import urllib.error
 import urllib.request
 
 URL = "https://api.anthropic.com/v1/messages"
 VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-sonnet-5-5"
+CLI_MODEL = "sonnet"       # alias understood by Claude Code
+CLI_TIMEOUT = 120
 HISTORY_TURNS = 8
 MAX_TOKENS = 450
 
@@ -88,3 +95,51 @@ def ask(key, model, ctx, history, question, timeout=60):
     if not text:
         raise AiError("empty reply")
     return text
+
+
+def pick_backend(choice, base_dir):
+    """("cli", path of claude) or ("api", key), or None if neither is available.
+    choice: "auto" (Claude Code if installed, else the API), "cli" or "api"."""
+    if choice in ("auto", "cli"):
+        exe = shutil.which("claude")
+        if exe:
+            return "cli", exe
+    if choice in ("auto", "api"):
+        key = load_key(base_dir)
+        if key:
+            return "api", key
+    return None
+
+
+def cli_prompt(ctx, history, question):
+    """Claude Code keeps no memory between calls, so the last turns travel in the prompt."""
+    snapshot = json.dumps({"phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
+                           "pending_items": ctx["pending"], "nearest_metar": ctx["metar"]}, ensure_ascii=False)
+    past = "".join("Pilot: %s\nInstructor: %s\n" % qa for qa in history[-HISTORY_TURNS:])
+    return "%sFlight state now: %s\n\nPilot: %s" % ("Conversation so far:\n%s\n" % past if past else "", snapshot, question)
+
+
+def ask_cli(exe, model, ctx, history, question, timeout=CLI_TIMEOUT):
+    work = tempfile.mkdtemp(prefix="fsxwl-coach-")       # neutral folder: no project files or CLAUDE.md around
+    try:
+        sysfile = os.path.join(work, "system.txt")
+        with open(sysfile, "w", encoding="utf-8") as f:
+            f.write(system_prompt(ctx))
+        cmd = [exe, "-p", "--tools", "", "--no-session-persistence", "--disable-slash-commands",
+               "--strict-mcp-config", "--setting-sources", "", "--system-prompt-file", sysfile]
+        if model:
+            cmd += ["--model", model]
+        try:
+            r = subprocess.run(cmd, input=cli_prompt(ctx, history, question).encode("utf-8"), cwd=work,
+                               capture_output=True, timeout=timeout,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0)
+        except subprocess.TimeoutExpired:
+            raise AiError("timeout") from None
+        except OSError as e:
+            raise AiError(str(e)) from None
+        out = r.stdout.decode("utf-8", "replace").strip()
+        if r.returncode != 0 or not out:
+            raise AiError((r.stderr.decode("utf-8", "replace").strip() or out or "exit %d" % r.returncode)[:300])
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

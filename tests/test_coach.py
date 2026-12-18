@@ -229,9 +229,45 @@ class TestAi(unittest.TestCase):
             with self.assertRaises(ai.AiError):
                 ai.ask("k", "m", self.ctx, [], "q")
 
+    def test_backend_choice(self):
+        d = tempfile.mkdtemp()
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "k"}):
+            with mock.patch("shutil.which", return_value="C:/bin/claude.exe"):
+                self.assertEqual(ai.pick_backend("auto", d), ("cli", "C:/bin/claude.exe"))
+                self.assertEqual(ai.pick_backend("api", d), ("api", "k"))
+            with mock.patch("shutil.which", return_value=None):
+                self.assertEqual(ai.pick_backend("auto", d), ("api", "k"))
+                self.assertIsNone(ai.pick_backend("cli", d))
+
+    def test_cli_call_sends_prompt_on_stdin_and_cleans_up(self):
+        seen = {}
+
+        def fake_run(cmd, input, cwd, **kw):
+            seen.update(cmd=cmd, input=input.decode(), cwd=cwd, system=open(cmd[cmd.index("--system-prompt-file") + 1], encoding="utf-8").read())
+            return mock.Mock(returncode=0, stdout="Flaps 2.".encode(), stderr=b"")
+        with mock.patch("subprocess.run", fake_run):
+            self.assertEqual(ai.ask_cli("claude", "sonnet", self.ctx, [("a", "b")], "¿y ahora?"), "Flaps 2.")
+        self.assertIn("¿y ahora?", seen["input"])
+        self.assertIn("Pilot: a", seen["input"])
+        self.assertIn("flight instructor", seen["system"])
+        self.assertEqual(seen["cmd"][seen["cmd"].index("--tools") + 1], "")
+        self.assertFalse(os.path.exists(seen["cwd"]))
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=1, stdout=b"", stderr=b"not logged in")):
+            with self.assertRaises(ai.AiError):
+                ai.ask_cli("claude", "", self.ctx, [], "q")
+
+    def test_same_question_is_answered_from_memory(self):
+        app = App(tempfile.mkdtemp(), dict(DEFAULTS, simconnect_dll="x.dll", coach_voice=False, language="es"))
+        c = app.coach
+        c.cache[(None, "hola")] = "ya te lo dije"
+        with mock.patch("fsxwl.ai.pick_backend", return_value=("cli", "claude")), \
+                mock.patch("fsxwl.ai.ask_cli", side_effect=AssertionError("must not be called")):
+            c.ask("  Hola ")
+        self.assertEqual([m["text"] for m in c.messages_after(0)][-1], "ya te lo dije")
+
     def test_chat_without_key_explains_instead_of_failing(self):
         app = App(tempfile.mkdtemp(), dict(DEFAULTS, simconnect_dll="x.dll", coach_voice=False, language="es"))
-        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}), mock.patch("shutil.which", return_value=None):
             app.coach.ask("hola")
         kinds = [m["kind"] for m in app.coach.messages_after(0)]
         self.assertEqual(kinds, ["you", "error"])

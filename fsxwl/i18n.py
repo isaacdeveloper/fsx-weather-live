@@ -103,8 +103,8 @@ STR = {
     "rd_clear": {"es": "Sin nubes en este alcance", "en": "No clouds in range"},
     # --- flight instructor ---
     "coach_pending": {"es": "Pendiente:", "en": "To do:"},
-    "coach_nokey": {"es": "Para chatear necesito tu clave de la API de Anthropic: copia coach.sample.json a coach.json y pon tu api_key (o define ANTHROPIC_API_KEY). Mientras, te sigo avisando de cada fase.",
-                    "en": "To chat I need your Anthropic API key: copy coach.sample.json to coach.json and set your api_key (or set ANTHROPIC_API_KEY). Meanwhile I keep guiding you through each phase."},
+    "coach_nokey": {"es": "Para chatear necesito Claude Code instalado y con sesión iniciada en este PC (el comando claude), o una clave de la API en coach.json. Mientras, te sigo avisando de cada fase.",
+                    "en": "To chat I need Claude Code installed and signed in on this PC (the claude command), or an API key in coach.json. Meanwhile I keep guiding you through each phase."},
     "coach_fail": {"es": "No he podido contestar", "en": "I could not answer"},
     "coach_vfe": {"es": "Cuidado: {speed} nudos con estos flaps, el límite es {limit}. Reduce.",
                   "en": "Careful: {speed} knots with these flaps, the limit is {limit}. Slow down."},

@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-18
+
+### Changed
+- The instructor chat now uses the Claude Code installed on this PC (`claude -p`, no key needed, no tools, empty temporary folder). The Anthropic API key in `coach.json` is only the fallback (`coach_backend` forces one or the other). Repeated questions in the same phase are answered from memory.
+
 ## [0.14.0] - 2026-12-18
 
 ### Added

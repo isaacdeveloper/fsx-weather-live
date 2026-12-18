@@ -100,7 +100,9 @@ class Coach:
         self.title = None
         self.tracker = PhaseTracker()
         self.speaker = Speaker(bool(cfg.get("coach_voice", True)), app.log)
-        self.model = cfg.get("coach_model", ai.DEFAULT_MODEL)
+        self.backend_choice = cfg.get("coach_backend", "auto")
+        self.model = cfg.get("coach_model", "")
+        self.cache = {}                     # (phase, question) -> answer: the same doubt is not asked twice
         self.messages = deque(maxlen=80)    # {"id", "kind": phase|call|warn|you|coach|error, "text"}
         self._seq = 0
         self.done = set()                   # manual items ticked by the pilot
@@ -263,20 +265,31 @@ class Coach:
         if not question or self.busy:
             return
         self.say("you", question, speak=False)
-        key = ai.load_key(self.app.base_dir)
-        if not key:
+        backend = ai.pick_backend(self.backend_choice, self.app.base_dir)
+        if not backend:
             self.say("error", t("coach_nokey"), speak=False)
             return
+        hit = self.cache.get((self.tracker.phase, " ".join(question.lower().split())))
+        if hit:
+            self.say("coach", hit)
+            return
         self.busy = True
-        threading.Thread(target=self._answer, args=(key, question), name="coach-ai", daemon=True).start()
+        threading.Thread(target=self._answer, args=(backend, question), name="coach-ai", daemon=True).start()
 
-    def _answer(self, key, question):
+    def _answer(self, backend, question):
+        kind, secret = backend
+        phase = self.tracker.phase
         try:
-            reply = ai.ask(key, self.model, self.context(), self.history, question)
+            ctx = self.context()
+            if kind == "cli":
+                reply = ai.ask_cli(secret, self.model or ai.CLI_MODEL, ctx, self.history, question)
+            else:
+                reply = ai.ask(secret, self.model or ai.DEFAULT_MODEL, ctx, self.history, question)
             self.history = (self.history + [(question, reply)])[-ai.HISTORY_TURNS:]
+            self.cache[(phase, " ".join(question.lower().split()))] = reply
             self.say("coach", reply)
         except ai.AiError as e:
-            self.say("error", str(e), speak=False)
+            self.say("error", "%s: %s" % (t("coach_fail"), e), speak=False)
         except Exception as e:
             self.say("error", "%s: %r" % (t("coach_fail"), e), speak=False)
         finally:

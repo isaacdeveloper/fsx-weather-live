@@ -42,7 +42,8 @@ DEFAULTS = {
     "radar": False,                 # floating weather radar window (off: it is not reliable yet)
     "coach": True,                  # floating flight instructor window
     "coach_voice": True,            # the instructor speaks (Windows voices)
-    "coach_model": "claude-sonnet-5-5",   # model used for the chat (needs coach.json with an api_key)
+    "coach_backend": "auto",        # chat: "auto" (Claude Code on this PC, else API key), "cli" or "api"
+    "coach_model": "",              # "" = "sonnet" with Claude Code, claude-sonnet-5-5 with the API
     "simconnect_dll": "auto",
 }
 
