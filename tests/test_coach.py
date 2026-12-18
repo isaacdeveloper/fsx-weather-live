@@ -2,11 +2,12 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from fsxwl import ai, coach as coachmod  # noqa: E402
+from fsxwl import ai, coach as coachmod, screen  # noqa: E402
 from fsxwl.app import App, DEFAULTS  # noqa: E402
 from fsxwl.phase import PHASES, PhaseTracker  # noqa: E402
 
@@ -113,8 +114,12 @@ class TestSpeeds(unittest.TestCase):
 class FakeSim:
     connected = True
 
+    plan_path = ""
+
     def __init__(self):
+        from fsxwl.flight import FlightClock
         self.pos = self.info = None
+        self.clock = FlightClock()
 
 
 class TestCoach(unittest.TestCase):
@@ -192,7 +197,8 @@ class TestCoach(unittest.TestCase):
 class TestAi(unittest.TestCase):
     ctx = {"lang": "es", "aircraft": "Airbus A320", "profile": "Airbus A320 family", "procedures": {"cruise": ["x"]},
            "limits": {}, "phase": "cruise", "state": {"ias_kt": 250}, "speeds": {"vapp": 135},
-           "pending": ["a"], "metar": "LEMD ..."}
+           "pending": ["a"], "flight": {"from": "LEMD", "to": "LEBL"}, "weather": {"nearest": "LEMD ..."},
+           "so_far": {"phases": [], "recent": []}}
 
     def test_request_shape(self):
         req = ai.build_request(self.ctx, [("hola", "buenas")], "¿qué hago?", "claude-sonnet-5-5")
@@ -265,12 +271,83 @@ class TestAi(unittest.TestCase):
             c.ask("  Hola ")
         self.assertEqual([m["text"] for m in c.messages_after(0)][-1], "ya te lo dije")
 
+    def test_image_goes_in_the_api_request_and_the_cli_gets_read_only(self):
+        req = ai.build_request(self.ctx, [], "mira", "m", image=b"\x89PNGxx")
+        blocks = req["messages"][-1]["content"]
+        self.assertEqual(blocks[0]["type"], "image")
+        self.assertEqual(blocks[0]["source"]["media_type"], "image/png")
+        seen = {}
+
+        def fake_run(cmd, input, cwd, **kw):
+            seen.update(cmd=cmd, input=input.decode(), shot=os.path.isfile(os.path.join(cwd, "screen.png")))
+            return mock.Mock(returncode=0, stdout=b"Veo el MCDU.", stderr=b"")
+        with mock.patch("subprocess.run", fake_run):
+            ai.ask_cli("claude", "", self.ctx, [], "mira", image=b"\x89PNGxx")
+        self.assertEqual(seen["cmd"][seen["cmd"].index("--tools") + 1], "Read")
+        self.assertTrue(seen["shot"])
+        self.assertIn("screen.png", seen["input"])
+
+    def test_claude_asks_for_the_screen_and_gets_it_once(self):
+        app = App(tempfile.mkdtemp(), dict(DEFAULTS, simconnect_dll="x.dll", coach_voice=False, language="es"))
+        c = app.coach
+        calls = []
+
+        def fake(exe, model, ctx, history, question, image=None):
+            calls.append(image)
+            return ai.SCREEN_TOKEN if image is None else "Veo INIT A vacío: rellena origen y destino."
+        with mock.patch("fsxwl.ai.pick_backend", return_value=("cli", "claude")), \
+                mock.patch("fsxwl.ai.ask_cli", fake), mock.patch("fsxwl.screen.capture", return_value=b"png"):
+            c._answer(("cli", "claude"), "¿qué falta en el MCDU?", False)
+        self.assertEqual(calls, [None, b"png"])
+        self.assertEqual(c.messages_after(0)[-1]["text"], "Veo INIT A vacío: rellena origen y destino.")
+        self.assertEqual(c.cache, {})            # answers that depended on a picture are not reused
+
+    def test_flight_info_and_weather_reach_the_context(self):
+        app = App(tempfile.mkdtemp(), dict(DEFAULTS, simconnect_dll="x.dll", coach_voice=False, language="es"))
+        c = app.coach
+        plan = {"from": "LEMD", "from_name": "Madrid", "to": "LEBL", "to_name": "Barcelona", "cruise_ft": 35000,
+                "waypoints": [{"id": "LEMD", "lat": 40.4, "lon": -3.5}, {"id": "LEBL", "lat": 41.3, "lon": 2.1}]}
+        app.sim = FakeSim()
+        app.sim.plan_path = "x.pln"
+        app.sim.pos = {"lat": 40.5, "lon": -3.0, "gs_kt": 300, "hdg": 80, "t": 0}
+        app.sim.info = {"title": "Airbus A320"}
+        c.sample = {"gs_kt": 300}
+        c.airports["LEBL"] = (time.time(), "LEBL 181000Z 27005KT CAVOK 15/05 Q1018")
+        with mock.patch.object(app.plans, "get", return_value=plan):
+            info, ctx = c.flight_info(), c.context()
+        self.assertEqual((info["from"], info["to"], info["cruise_ft"]), ("LEMD", "LEBL", 35000))
+        self.assertGreater(info["to_go_nm"], 100)
+        self.assertIn("eta_min", info)
+        self.assertEqual(ctx["weather"]["destination"][:4], "LEBL")
+
     def test_chat_without_key_explains_instead_of_failing(self):
         app = App(tempfile.mkdtemp(), dict(DEFAULTS, simconnect_dll="x.dll", coach_voice=False, language="es"))
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}), mock.patch("shutil.which", return_value=None):
             app.coach.ask("hola")
         kinds = [m["kind"] for m in app.coach.messages_after(0)]
         self.assertEqual(kinds, ["you", "error"])
+
+
+
+class TestScreen(unittest.TestCase):
+    def test_png_is_valid(self):
+        import struct as st
+        import zlib as z
+        data = screen.png(2, 2, bytes(range(12)))
+        self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertEqual(st.unpack(">II", data[16:24]), (2, 2))
+        idat = data[data.index(b"IDAT") + 4:data.index(b"IEND") - 8]
+        self.assertEqual(z.decompress(idat), b"\0" + bytes(range(6)) + b"\0" + bytes(range(6, 12)))
+
+    def test_colour_order_and_fit(self):
+        self.assertEqual(screen.bgra_to_rgb(bytes([1, 2, 3, 255, 4, 5, 6, 255])), bytes([3, 2, 1, 6, 5, 4]))
+        self.assertEqual(screen.fit(3200, 1800), (1600, 900))
+        self.assertEqual(screen.fit(1280, 720), (1280, 720))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
+    def test_real_capture(self):
+        data = screen.capture("primary")
+        self.assertTrue(data.startswith(b"\x89PNG"))
 
 
 if __name__ == "__main__":

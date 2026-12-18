@@ -12,7 +12,7 @@ import threading
 import time
 from collections import deque
 
-from . import ai, flight
+from . import ai, flight, net, screen
 from .i18n import get_lang, t
 from .phase import PhaseTracker
 from .speech import Speaker
@@ -102,6 +102,9 @@ class Coach:
         self.speaker = Speaker(bool(cfg.get("coach_voice", True)), app.log)
         self.backend_choice = cfg.get("coach_backend", "auto")
         self.model = cfg.get("coach_model", "")
+        self.phase_log = []                 # [{"phase", "at_min"}] what this flight has gone through
+        self.airports = {}                  # icao -> (time, METAR)
+        self.screen_mode = cfg.get("coach_screen", "fsx")
         self.cache = {}                     # (phase, question) -> answer: the same doubt is not asked twice
         self.messages = deque(maxlen=80)    # {"id", "kind": phase|call|warn|you|coach|error, "text"}
         self._seq = 0
@@ -131,6 +134,7 @@ class Coach:
             self.done.clear()
             self.fired.clear()
             self.warned.clear()
+            self.phase_log = []
             self.items = []
             self.title = None
 
@@ -176,11 +180,13 @@ class Coach:
                 self.tracker.reset()
                 self.done.clear()
                 self.fired.clear()
+                self.phase_log = []
             self.sample = s
             self.speeds = approach_speeds(self.profile, s.get("weight_t"), s.get("head_kt", 0))
             phase, changed = self.tracker.update(s, now)
             block = (self.profile or {}).get("phases", {}).get(phase) if phase else None
             if changed:
+                self.phase_log = (self.phase_log + [{"phase": phase, "at_min": round((self.app.sim.clock.seconds or 0) / 60)}])[-20:]
                 self.done.clear()           # items belong to one phase
                 self.fired = {f for f in self.fired if not f.startswith(phase + ":")}
             self.items = self._items(block, s)
@@ -260,33 +266,54 @@ class Coach:
             return [m for m in self.messages if m["id"] > last_id]
 
     # ---------- chat ----------
-    def ask(self, question):
+    def ask(self, question, with_screen=False):
         question = question.strip()
         if not question or self.busy:
             return
-        self.say("you", question, speak=False)
+        self.say("you", question + (" 📷" if with_screen else ""), speak=False)
         backend = ai.pick_backend(self.backend_choice, self.app.base_dir)
         if not backend:
             self.say("error", t("coach_nokey"), speak=False)
             return
-        hit = self.cache.get((self.tracker.phase, " ".join(question.lower().split())))
+        hit = None if with_screen else self.cache.get((self.tracker.phase, " ".join(question.lower().split())))
         if hit:
             self.say("coach", hit)
             return
         self.busy = True
-        threading.Thread(target=self._answer, args=(backend, question), name="coach-ai", daemon=True).start()
+        threading.Thread(target=self._answer, args=(backend, question, with_screen), name="coach-ai",
+                         daemon=True).start()
 
-    def _answer(self, backend, question):
+    def _shot(self):
+        try:
+            return screen.capture(self.screen_mode)
+        except Exception as e:
+            self.say("error", "%s: %s" % (t("coach_noshot"), e), speak=False)
+            return None
+
+    def _answer(self, backend, question, with_screen):
         kind, secret = backend
         phase = self.tracker.phase
         try:
+            self._refresh_airports()
             ctx = self.context()
-            if kind == "cli":
-                reply = ai.ask_cli(secret, self.model or ai.CLI_MODEL, ctx, self.history, question)
-            else:
-                reply = ai.ask(secret, self.model or ai.DEFAULT_MODEL, ctx, self.history, question)
+
+            def call(image):
+                if kind == "cli":
+                    return ai.ask_cli(secret, self.model or ai.CLI_MODEL, ctx, self.history, question, image)
+                return ai.ask(secret, self.model or ai.DEFAULT_MODEL, ctx, self.history, question, image)
+
+            image = self._shot() if with_screen else None
+            reply = call(image)
+            if ai.SCREEN_TOKEN in reply and image is None:      # Claude asks to see the cockpit
+                self.say("coach", t("coach_looking"), speak=False)
+                image = self._shot()
+                if not image:
+                    return
+                reply = call(image)
+            reply = reply.replace(ai.SCREEN_TOKEN, "").strip() or t("coach_fail")
             self.history = (self.history + [(question, reply)])[-ai.HISTORY_TURNS:]
-            self.cache[(phase, " ".join(question.lower().split()))] = reply
+            if not image:
+                self.cache[(phase, " ".join(question.lower().split()))] = reply
             self.say("coach", reply)
         except ai.AiError as e:
             self.say("error", "%s: %s" % (t("coach_fail"), e), speak=False)
@@ -294,6 +321,47 @@ class Coach:
             self.say("error", "%s: %r" % (t("coach_fail"), e), speak=False)
         finally:
             self.busy = False
+
+    # ---------- what Claude is told about the flight ----------
+    def _refresh_airports(self):
+        """METAR of the departure and destination of the flight plan (cached 15 minutes)."""
+        try:
+            plan = self.app.plans.get(self.app.sim.plan_path) or {}
+        except Exception:
+            return
+        for icao in {plan.get("from"), plan.get("to")} - {None, ""}:
+            if time.time() - self.airports.get(icao, (0, ""))[0] > 900:
+                try:
+                    found = net.metars_by_ids([icao])
+                    self.airports[icao] = (time.time(), found[0]["raw"] if found else "")
+                except Exception:
+                    self.airports[icao] = (time.time() - 600, "")      # try again in 5 minutes
+
+    def flight_info(self):
+        """Plan, route to go and time flown, as far as FSX and the GPS know."""
+        try:
+            fl = self.app.flight_state()
+            plan = self.app.plans.get(self.app.sim.plan_path)
+        except Exception:
+            return {}
+        if not fl:
+            return {}
+        out = {}
+        if plan:
+            out.update({"from": plan.get("from"), "from_name": plan.get("from_name"), "to": plan.get("to"),
+                        "to_name": plan.get("to_name"), "cruise_ft": plan.get("cruise_ft"),
+                        "route": [w["id"] for w in plan["waypoints"] if w["id"]][:30]})
+        route, flown = fl.get("route") or {}, fl.get("flown") or {}
+        gs = self.sample.get("gs_kt", 0)
+        if route.get("dist_nm") is not None:
+            out["to_go_nm"] = round(route["dist_nm"])
+            out["next_wp"] = (route["points"][0]["id"] if route.get("points") else "")
+            out["next_wp_nm"] = round(route["next_nm"]) if route.get("next_nm") is not None else None
+            if gs > 60:
+                out["eta_min"] = round(route["dist_nm"] / gs * 60)
+        out["flown_nm"] = round(flown.get("dist_nm", 0))
+        out["flight_time_min"] = round((fl.get("time_s") or 0) / 60)
+        return {k: v for k, v in out.items() if v not in (None, "")}
 
     def context(self):
         """What the language model is told about the aircraft: procedures (stable) and the state now."""
@@ -315,7 +383,19 @@ class Coach:
                     "procedures": procedures, "limits": {"vfe": prof.get("vfe"), "gear_vle": prof.get("vle_gear_kt")},
                     "phase": self.tracker.phase, "state": state, "speeds": dict(self.speeds),
                     "pending": [i["text"] for i in self.items if not i["ok"]],
-                    "metar": self._nearest_metar()}
+                    "flight": self.flight_info(), "weather": self._weather(),
+                    "so_far": {"phases": list(self.phase_log),
+                               "recent": [{"kind": m["kind"], "text": m["text"][:160]}
+                                          for m in list(self.messages)[-8:]]}}
+
+    def _weather(self):
+        plan = self.app.plans.get(self.app.sim.plan_path) or {}
+        out = {"nearest": self._nearest_metar()}
+        for label, icao in (("departure", plan.get("from")), ("destination", plan.get("to"))):
+            raw = self.airports.get(icao, (0, ""))[1] if icao else ""
+            if raw:
+                out[label] = raw
+        return {k: v for k, v in out.items() if v}
 
     def _nearest_metar(self):
         try:

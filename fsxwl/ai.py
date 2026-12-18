@@ -6,6 +6,7 @@ key from the ANTHROPIC_API_KEY environment variable or from coach.json (never fr
 is committed). What is sent: the aircraft's name, its procedures, the flight state (speeds, altitude,
 configuration, weight, wind) and the nearest METAR, plus your questions. Position and route are not sent.
 """
+import base64
 import json
 import os
 import shutil
@@ -22,6 +23,7 @@ CLI_MODEL = "sonnet"       # alias understood by Claude Code
 CLI_TIMEOUT = 120
 HISTORY_TURNS = 8
 MAX_TOKENS = 450
+SCREEN_TOKEN = "[[SCREEN]]"     # what Claude answers when it needs to see the cockpit
 
 
 class AiError(Exception):
@@ -57,27 +59,42 @@ def system_prompt(ctx):
         "FCU: when the answer depends on them, ask the pilot to read them out.\n"
         "- For MCDU or panel procedures, give the exact page and keys step by step, but only one step or short "
         "group at a time when the pilot is busy.\n"
-        "- This is a simulator: the weather METAR and the numbers are for training, not for real flight.\n\n"
+        "- This is a simulator: the weather METAR and the numbers are for training, not for real flight.\n"
+        "- You know the whole flight from the state you are given: flight plan, route to go, weather at "
+        "departure and destination, what has happened so far. Use it instead of asking the pilot.\n"
+        "- If you need to SEE the cockpit (MCDU page, FCU, overhead, ECAM) to answer and no screenshot is "
+        "attached, answer with exactly %s and nothing else; the screenshot will be sent to you at once. When a "
+        "screenshot is attached, describe only what you can really read in it and say so if it is unreadable.\n\n"
         "Procedures by phase of flight (JSON):\n%s\n\nLimits (JSON): %s"
-        % (lang, ctx["aircraft"] or "unknown", ctx["profile"] or "generic",
+        % (lang, ctx["aircraft"] or "unknown", ctx["profile"] or "generic", SCREEN_TOKEN,
            json.dumps(ctx["procedures"], ensure_ascii=False), json.dumps(ctx["limits"]))
     )
 
 
-def build_request(ctx, history, question, model):
-    snapshot = json.dumps({"phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
-                           "pending_items": ctx["pending"], "nearest_metar": ctx["metar"]}, ensure_ascii=False)
+def snapshot(ctx):
+    return json.dumps({"phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
+                       "pending_items": ctx["pending"], "flight": ctx["flight"], "weather": ctx["weather"],
+                       "so_far": ctx["so_far"]}, ensure_ascii=False)
+
+
+def build_request(ctx, history, question, model, image=None):
     messages = []
     for q, a in history[-HISTORY_TURNS:]:
         messages += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
-    messages.append({"role": "user", "content": "Flight state now: %s\n\nPilot: %s" % (snapshot, question)})
+    text = "Flight state now: %s\n\nPilot: %s" % (snapshot(ctx), question)
+    content = text
+    if image:
+        content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                                "data": base64.b64encode(image).decode("ascii")}},
+                   {"type": "text", "text": text}]
+    messages.append({"role": "user", "content": content})
     return {"model": model, "max_tokens": MAX_TOKENS,
             "system": [{"type": "text", "text": system_prompt(ctx), "cache_control": {"type": "ephemeral"}}],
             "messages": messages}
 
 
-def ask(key, model, ctx, history, question, timeout=60):
-    body = json.dumps(build_request(ctx, history, question, model)).encode("utf-8")
+def ask(key, model, ctx, history, question, image=None, timeout=60):
+    body = json.dumps(build_request(ctx, history, question, model, image)).encode("utf-8")
     req = urllib.request.Request(URL, data=body, method="POST", headers={
         "x-api-key": key, "anthropic-version": VERSION, "content-type": "application/json"})
     try:
@@ -113,24 +130,29 @@ def pick_backend(choice, base_dir):
 
 def cli_prompt(ctx, history, question):
     """Claude Code keeps no memory between calls, so the last turns travel in the prompt."""
-    snapshot = json.dumps({"phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
-                           "pending_items": ctx["pending"], "nearest_metar": ctx["metar"]}, ensure_ascii=False)
     past = "".join("Pilot: %s\nInstructor: %s\n" % qa for qa in history[-HISTORY_TURNS:])
-    return "%sFlight state now: %s\n\nPilot: %s" % ("Conversation so far:\n%s\n" % past if past else "", snapshot, question)
+    return "%sFlight state now: %s\n\nPilot: %s" % ("Conversation so far:\n%s\n" % past if past else "", snapshot(ctx), question)
 
 
-def ask_cli(exe, model, ctx, history, question, timeout=CLI_TIMEOUT):
+def ask_cli(exe, model, ctx, history, question, image=None, timeout=CLI_TIMEOUT):
     work = tempfile.mkdtemp(prefix="fsxwl-coach-")       # neutral folder: no project files or CLAUDE.md around
     try:
         sysfile = os.path.join(work, "system.txt")
         with open(sysfile, "w", encoding="utf-8") as f:
             f.write(system_prompt(ctx))
-        cmd = [exe, "-p", "--tools", "", "--no-session-persistence", "--disable-slash-commands",
+        prompt = cli_prompt(ctx, history, question)
+        tools = ""
+        if image:        # the only tool is Read, and the only file around is the screenshot
+            with open(os.path.join(work, "screen.png"), "wb") as f:
+                f.write(image)
+            tools = "Read"
+            prompt += "\n\n(Screenshot of the simulator attached: open screen.png with the Read tool.)"
+        cmd = [exe, "-p", "--tools", tools, "--no-session-persistence", "--disable-slash-commands",
                "--strict-mcp-config", "--setting-sources", "", "--system-prompt-file", sysfile]
         if model:
             cmd += ["--model", model]
         try:
-            r = subprocess.run(cmd, input=cli_prompt(ctx, history, question).encode("utf-8"), cwd=work,
+            r = subprocess.run(cmd, input=prompt.encode("utf-8"), cwd=work,
                                capture_output=True, timeout=timeout,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0)
         except subprocess.TimeoutExpired:

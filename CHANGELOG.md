@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-18
+
+### Added
+- The instructor chat now gives Claude the whole flight as context: flight plan (departure, destination, cruise level, waypoints), route to go and ETA, time flown, weather at departure, destination and your position, the phases already flown and what the instructor said recently.
+- Screenshots for the chat: a 📷 button attaches the FSX window to your question, and Claude can ask for one by itself when it needs to read the MCDU, FCU or ECAM. The picture is never saved. `coach_screen` chooses `"fsx"`, `"primary"` or `"all"`.
+
 ## [0.14.1] - 2026-12-18
 
 ### Changed

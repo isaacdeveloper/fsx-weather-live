@@ -43,6 +43,7 @@ DEFAULTS = {
     "coach": True,                  # floating flight instructor window
     "coach_voice": True,            # the instructor speaks (Windows voices)
     "coach_backend": "auto",        # chat: "auto" (Claude Code on this PC, else API key), "cli" or "api"
+    "coach_screen": "fsx",          # screenshots for the instructor: "fsx" (FSX window), "primary" or "all" monitors
     "coach_model": "",              # "" = "sonnet" with Claude Code, claude-sonnet-5-5 with the API
     "simconnect_dll": "auto",
 }

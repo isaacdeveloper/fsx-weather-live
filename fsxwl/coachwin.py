@@ -94,6 +94,10 @@ class CoachWindow:
         self.entry.pack(side="left", fill="x", expand=True, ipady=4)
         self.entry.bind("<Button-1>", lambda e: self.entry.focus_force())   # a borderless window gets no focus by itself
         self.entry.bind("<Return>", lambda e: self._send())
+        self.shot = tk.Label(row, text="📷", bg="#1b2733", fg=DIM, font=("Segoe UI", 11), padx=6, cursor="hand2")
+        self.shot.pack(side="right", padx=(6, 0))
+        self.shot.bind("<Button-1>", lambda e: self._toggle_shot())
+        self.attach_shot = False
         self.send = tk.Label(row, bg="#2c3a48", fg=FG, font=("Segoe UI", 9), padx=10, pady=4, cursor="hand2")
         self.send.pack(side="right", padx=(6, 0))
         self.send.bind("<Button-1>", lambda e: self._send())
@@ -142,11 +146,17 @@ class CoachWindow:
     def _toggle_voice(self):
         self.app.coach.set_voice(not self.app.coach.speaker.enabled)
 
+    def _toggle_shot(self):
+        self.attach_shot = not self.attach_shot
+        self.shot.config(fg=OK if self.attach_shot else DIM, bg="#2c3a48" if self.attach_shot else "#1b2733")
+
     def _send(self):
         text = self.entry.get().strip()
         if text:
             self.entry.delete(0, "end")
-            self.app.coach.ask(text)
+            self.app.coach.ask(text, with_screen=self.attach_shot)
+            if self.attach_shot:
+                self._toggle_shot()
 
     def _click_item(self, e):
         line = int(self.list.index("@%d,%d" % (e.x, e.y)).split(".")[0]) - 1
