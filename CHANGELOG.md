@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-18
+
+### Added
+- Flight instructor: a floating window that recognises the aircraft, detects the phase of the flight and guides you through it with a checklist (ticked automatically for what SimConnect can read: gear, flaps, lights, parking brake, spoilers, autopilot), spoken announcements with the Windows voices and warnings for flap, gear and 250 kt speed limits. It calculates the approach speed and green dot from the real weight and headwind. Includes an Airbus A320 family profile and a generic one (JSON files in `fsxwl/profiles/`).
+- Chat with Claude in the instructor window (optional, needs an Anthropic API key in `coach.json`). It receives the flight state and procedures, never your position.
+- The flight data now also reads gear, flaps, spoilers, parking brake, lights, autopilot, weight, fuel, engines and altimeter setting.
+
+### Changed
+- The weather radar is off by default because it is not reliable yet. Turn it on with `"radar": true` or from the web UI.
+
 ## [0.13.0] - 2026-12-11
 
 ### Added

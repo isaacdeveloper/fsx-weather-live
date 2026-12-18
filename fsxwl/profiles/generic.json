@@ -1,0 +1,198 @@
+{
+ "id": "generic",
+ "name": "Generic airliner / aeroplano genérico",
+ "match": [],
+ "phases": {
+  "cold": {
+   "say": {
+    "es": "Avión apagado. Prepara el vuelo y arranca los motores.",
+    "en": "Aircraft shut down. Prepare the flight and start the engines."
+   },
+   "items": [
+    {
+     "id": "brk",
+     "es": "Freno de estacionamiento puesto",
+     "en": "Parking brake set",
+     "check": [
+      "parking_brake",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "bcn",
+     "es": "Beacon ON antes de arrancar",
+     "en": "Beacon ON before starting",
+     "check": [
+      "light_beacon",
+      "==",
+      1
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "parked": {
+   "say": {
+    "es": "Motores en marcha. Prepara el avión para rodar.",
+    "en": "Engines running. Get ready to taxi."
+   },
+   "items": [
+    {
+     "id": "fl",
+     "es": "Flaps de despegue según el manual",
+     "en": "Takeoff flaps per the manual"
+    },
+    {
+     "id": "txl",
+     "es": "Luz de rodaje ON",
+     "en": "Taxi light ON",
+     "check": [
+      "light_taxi",
+      "==",
+      1
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "taxi": {
+   "say": {
+    "es": "Rodando. Revisa los frenos y las luces.",
+    "en": "Taxiing. Check brakes and lights."
+   },
+   "items": [
+    {
+     "id": "land",
+     "es": "Antes de alinearte: luces de aterrizaje y strobes ON",
+     "en": "Before lining up: landing lights and strobes ON",
+     "check": [
+      "light_landing",
+      "==",
+      1
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "takeoff": {
+   "say": {
+    "es": "Despegue. Potencia de despegue y mantén el eje.",
+    "en": "Takeoff. Takeoff power and keep the centreline."
+   },
+   "items": [
+    {
+     "id": "up",
+     "es": "Tren arriba con ritmo positivo",
+     "en": "Gear up with a positive rate",
+     "check": [
+      "gear",
+      "==",
+      0
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "climb": {
+   "say": {
+    "es": "Ascenso. Limpia el avión y sigue la velocidad de ascenso.",
+    "en": "Climb. Clean up and fly the climb speed."
+   },
+   "items": [
+    {
+     "id": "fl",
+     "es": "Flaps arriba",
+     "en": "Flaps up",
+     "check": [
+      "flaps_idx",
+      "==",
+      0
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "cruise": {
+   "say": {
+    "es": "Crucero. Revisa el combustible y prepara la llegada.",
+    "en": "Cruise. Check fuel and prepare the arrival."
+   },
+   "items": [],
+   "calls": []
+  },
+  "descent": {
+   "say": {
+    "es": "Descenso. Revisa el METAR del destino y reduce según el manual.",
+    "en": "Descent. Check the destination METAR and slow down per the manual."
+   },
+   "items": [],
+   "calls": []
+  },
+  "approach": {
+   "say": {
+    "es": "Aproximación. Flaps y tren según la escalera de velocidades de tu avión.",
+    "en": "Approach. Flaps and gear per your aircraft's speed schedule."
+   },
+   "items": [
+    {
+     "id": "gear",
+     "es": "Tren abajo",
+     "en": "Gear down",
+     "check": [
+      "gear",
+      "==",
+      1
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "landing": {
+   "say": {
+    "es": "Aterrizando. Mantén el eje y frena.",
+    "en": "Landing. Keep the centreline and brake."
+   },
+   "items": [],
+   "calls": []
+  },
+  "taxi_in": {
+   "say": {
+    "es": "Rodaje a la puerta. Limpia el avión.",
+    "en": "Taxi to the gate. Clean up."
+   },
+   "items": [
+    {
+     "id": "fl",
+     "es": "Flaps arriba",
+     "en": "Flaps up",
+     "check": [
+      "flaps_idx",
+      "==",
+      0
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "shutdown": {
+   "say": {
+    "es": "Aparcado. Apaga todo.",
+    "en": "Parked. Shut down."
+   },
+   "items": [
+    {
+     "id": "brk",
+     "es": "Freno de estacionamiento puesto",
+     "en": "Parking brake set",
+     "check": [
+      "parking_brake",
+      "==",
+      1
+     ]
+    }
+   ],
+   "calls": []
+  }
+ }
+}

@@ -10,6 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 from . import custom, flight, net, publish
+from .coach import Coach
+from .coachwin import CoachWindow
 from .i18n import SUPPORTED, get_lang, set_lang, t
 from .metar import parse_metar, to_simconnect, summary, weather_info
 from .overlay import Overlay
@@ -37,7 +39,10 @@ DEFAULTS = {
     "overlay_alpha": 0.85,
     "overlay_x": 40,
     "overlay_y": 40,
-    "radar": True,                  # floating weather radar window
+    "radar": False,                 # floating weather radar window (off: it is not reliable yet)
+    "coach": True,                  # floating flight instructor window
+    "coach_voice": True,            # the instructor speaks (Windows voices)
+    "coach_model": "claude-sonnet-5-5",   # model used for the chat (needs coach.json with an api_key)
     "simconnect_dll": "auto",
 }
 
@@ -102,6 +107,8 @@ class App:
         self.custom = None        # active custom weather (see apply_custom)
         self.sim = Sim(cfg["simconnect_dll"], self.log)
         self.radar = RadarWindow(self)
+        self.coach = Coach(self)
+        self.coachwin = CoachWindow(self)
         self.overlay = Overlay(self)
         self.track = flight.Track()
         self.sim.on_position = self.track.add
@@ -128,6 +135,8 @@ class App:
     def flight_file(self, path, saved):
         """FSX saved or loaded a flight: keep its flown track, or bring it back."""
         name = os.path.basename(path)
+        if not saved:
+            self.coach.reset()
         if saved:
             try:
                 flight.save_track(self.tracks_dir, path, self.track.snapshot())
@@ -405,6 +414,7 @@ class App:
                 "update_minutes": self.cfg["update_minutes"],
                 "overlay": self.overlay.visible,
                 "radar": self.radar.visible,
+                "coach": self.coach.visible,
                 "publish": self.publisher.status(),
                 "custom": ({"active": True, "scope": self.custom["scope"], "icao": self.custom["icao"],
                             "metar": self.custom["metar"], "form": self.custom["form"],
@@ -474,6 +484,7 @@ class App:
         self.log(t("start"))
         self.sim.start()
         self.overlay.start()
+        self.coach.start()
         self.publisher.start()
         threading.Thread(target=self.scheduler, daemon=True).start()
         handler = make_handler(self)
@@ -489,6 +500,7 @@ class App:
                 time.sleep(1.0)
             self._stop.set()
             self.publisher.stop()
+            self.coach.stop()
             self.sim.stop()
             srv.server_close()
 
@@ -575,6 +587,9 @@ def make_handler(app):
                 return self._json({"ok": True})
             if self.path == "/api/radar":
                 app.radar.set_visible(bool(data.get("enabled")))
+                return self._json({"ok": True})
+            if self.path == "/api/coach":
+                app.coach.visible = bool(data.get("enabled"))
                 return self._json({"ok": True})
             if self.path == "/api/diag":
                 return self._json({"ok": True, "msg": app.diag()})

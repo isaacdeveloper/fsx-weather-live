@@ -1,0 +1,90 @@
+"""Questions to Claude through the Anthropic Messages API.
+
+The key is read from the ANTHROPIC_API_KEY environment variable or from coach.json (never from
+config.json, which is committed). What is sent: the aircraft's name, its procedures, the flight
+state (speeds, altitude, configuration, weight, wind) and the nearest METAR, plus your questions.
+Position and route are not sent.
+"""
+import json
+import os
+import urllib.error
+import urllib.request
+
+URL = "https://api.anthropic.com/v1/messages"
+VERSION = "2023-06-01"
+DEFAULT_MODEL = "claude-sonnet-5-5"
+HISTORY_TURNS = 8
+MAX_TOKENS = 450
+
+
+class AiError(Exception):
+    pass
+
+
+def load_key(base_dir):
+    key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if key:
+        return key
+    try:
+        with open(os.path.join(base_dir, "coach.json"), encoding="utf-8") as f:
+            key = str(json.load(f).get("api_key", "")).strip()
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return "" if key.startswith("CHANGE-ME") else key
+
+
+def system_prompt(ctx):
+    lang = "Spanish" if ctx["lang"] == "es" else "English"
+    return (
+        "You are a professional airline flight instructor sitting next to the pilot in a flight simulator "
+        "(Microsoft Flight Simulator X). The pilot is learning, so teach: say what to do now and, in one short "
+        "sentence, why. Always answer in %s, in a few short sentences, as if you were speaking aloud: no "
+        "markdown, no lists, no emojis.\n\n"
+        "Rules:\n"
+        "- Aircraft: %s (procedure profile: %s). Follow the procedures below; they are the reference for this "
+        "aircraft. If the question is about something they do not cover, answer from general airline practice "
+        "and say it is general.\n"
+        "- Never invent numbers. Use the speeds and values in the flight state. If a value is missing (V1, VR, "
+        "V2, flap settings, cost index...) say where in the cockpit to read it (MCDU PERF page and so on).\n"
+        "- You only see the variables listed in the state. You cannot see the MCDU, the overhead panel or the "
+        "FCU: when the answer depends on them, ask the pilot to read them out.\n"
+        "- For MCDU or panel procedures, give the exact page and keys step by step, but only one step or short "
+        "group at a time when the pilot is busy.\n"
+        "- This is a simulator: the weather METAR and the numbers are for training, not for real flight.\n\n"
+        "Procedures by phase of flight (JSON):\n%s\n\nLimits (JSON): %s"
+        % (lang, ctx["aircraft"] or "unknown", ctx["profile"] or "generic",
+           json.dumps(ctx["procedures"], ensure_ascii=False), json.dumps(ctx["limits"]))
+    )
+
+
+def build_request(ctx, history, question, model):
+    snapshot = json.dumps({"phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
+                           "pending_items": ctx["pending"], "nearest_metar": ctx["metar"]}, ensure_ascii=False)
+    messages = []
+    for q, a in history[-HISTORY_TURNS:]:
+        messages += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+    messages.append({"role": "user", "content": "Flight state now: %s\n\nPilot: %s" % (snapshot, question)})
+    return {"model": model, "max_tokens": MAX_TOKENS,
+            "system": [{"type": "text", "text": system_prompt(ctx), "cache_control": {"type": "ephemeral"}}],
+            "messages": messages}
+
+
+def ask(key, model, ctx, history, question, timeout=60):
+    body = json.dumps(build_request(ctx, history, question, model)).encode("utf-8")
+    req = urllib.request.Request(URL, data=body, method="POST", headers={
+        "x-api-key": key, "anthropic-version": VERSION, "content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode("utf-8", "replace"))["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            detail = e.reason
+        raise AiError("%s %s" % (e.code, detail)) from None
+    except (urllib.error.URLError, OSError) as e:
+        raise AiError(str(getattr(e, "reason", e))) from None
+    text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip()
+    if not text:
+        raise AiError("empty reply")
+    return text

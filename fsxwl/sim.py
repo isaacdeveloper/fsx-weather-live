@@ -77,7 +77,25 @@ INFO_VARS = [
     ("gps_wp", b"GPS Is Active Way Point", b"bool"),
     ("next_lat", b"GPS WP Next Lat", b"degrees"),
     ("next_lon", b"GPS WP Next Lon", b"degrees"),
-    ("sim_clock", b"ABSOLUTE TIME", b"seconds"),
+    ("gear", b"GEAR HANDLE POSITION", b"bool"),
+    ("flaps_idx", b"FLAPS HANDLE INDEX", b"number"),
+    ("flaps_n", b"FLAPS NUM HANDLE POSITIONS", b"number"),
+    ("spoilers_armed", b"SPOILERS ARMED", b"bool"),
+    ("parking_brake", b"BRAKE PARKING POSITION", b"bool"),
+    ("light_landing", b"LIGHT LANDING", b"bool"),
+    ("light_taxi", b"LIGHT TAXI", b"bool"),
+    ("light_strobe", b"LIGHT STROBE", b"bool"),
+    ("light_beacon", b"LIGHT BEACON", b"bool"),
+    ("light_nav", b"LIGHT NAV", b"bool"),
+    ("autopilot", b"AUTOPILOT MASTER", b"bool"),
+    ("weight_lb", b"TOTAL WEIGHT", b"pounds"),
+    ("fuel_lb", b"FUEL TOTAL QUANTITY WEIGHT", b"pounds"),
+    ("eng1", b"GENERAL ENG COMBUSTION:1", b"bool"),
+    ("eng2", b"GENERAL ENG COMBUSTION:2", b"bool"),
+    ("eng3", b"GENERAL ENG COMBUSTION:3", b"bool"),
+    ("eng4", b"GENERAL ENG COMBUSTION:4", b"bool"),
+    ("qnh_mb", b"KOHLSMAN SETTING MB", b"millibars"),
+    ("sim_clock", b"ABSOLUTE TIME", b"seconds"),   # keep last
 ]
 LONG_TEXT = {"title"}     # add-on aircraft put their codes in the title, so the real name may come late
 

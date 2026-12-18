@@ -7,4 +7,6 @@ server/config.php
 server/data/
 tracks/
 radar.json
+coach.json
+coachwin.json
 *.pyc

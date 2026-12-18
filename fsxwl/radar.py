@@ -139,7 +139,7 @@ def corner_at(px, py, w, h):
 class RadarWindow:
     def __init__(self, app):
         self.app = app
-        self.visible = bool(app.cfg.get("radar", True))
+        self.visible = bool(app.cfg.get("radar", False))
         self.path = os.path.join(app.base_dir, "radar.json")
         self.x, self.y, self.w, self.h = 270, 40, 440, 460
         self.range = 20

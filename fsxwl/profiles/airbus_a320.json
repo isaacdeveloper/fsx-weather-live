@@ -1,0 +1,781 @@
+{
+ "id": "airbus_a320",
+ "name": "Airbus A320 family",
+ "match": [
+  "airbus",
+  "a318",
+  "a319",
+  "a320",
+  "a321"
+ ],
+ "speeds": {
+  "ref_weight_t": 60,
+  "vls_full_kt": 130,
+  "green_dot": [
+   2,
+   85
+  ]
+ },
+ "vfe": {
+  "1": 230,
+  "2": 200,
+  "3": 185,
+  "4": 177
+ },
+ "vlo_gear_kt": 250,
+ "vle_gear_kt": 280,
+ "flap_labels": [
+  "UP",
+  "1",
+  "2",
+  "3",
+  "FULL"
+ ],
+ "phases": {
+  "cold": {
+   "say": {
+    "es": "Avión apagado. Empezamos la preparación: alimentación, MCDU y arranque de motores.",
+    "en": "Aircraft shut down. Let's start: power, MCDU and engine start."
+   },
+   "items": [
+    {
+     "id": "brk",
+     "es": "Freno de estacionamiento puesto",
+     "en": "Parking brake set",
+     "check": [
+      "parking_brake",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "pwr",
+     "es": "Baterías 1 y 2 en AUT y APU: APU MASTER y luego APU START",
+     "en": "Batteries 1 and 2 ON, then APU MASTER and APU START"
+    },
+    {
+     "id": "mcdu",
+     "es": "MCDU: INIT A (origen, destino, nivel de crucero, cost index), plan de vuelo y página PERF",
+     "en": "MCDU: INIT A (origin, destination, cruise level, cost index), flight plan and PERF page"
+    },
+    {
+     "id": "irs",
+     "es": "ADIRS en NAV y espera a que se alineen (no muevas el avión)",
+     "en": "ADIRS to NAV and wait for alignment (do not move the aircraft)"
+    },
+    {
+     "id": "bcn",
+     "es": "Beacon ON antes de arrancar",
+     "en": "Beacon ON before starting",
+     "check": [
+      "light_beacon",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "start",
+     "es": "Arranque: ENG MODE en IGN/START, ENG MASTER 2 ON y luego el 1; espera que se estabilicen",
+     "en": "Start: ENG MODE to IGN/START, ENG MASTER 2 ON then 1; wait for them to stabilise"
+    }
+   ],
+   "calls": []
+  },
+  "parked": {
+   "say": {
+    "es": "Motores en marcha. Prepara el avión para rodar.",
+    "en": "Engines running. Get the aircraft ready to taxi."
+   },
+   "items": [
+    {
+     "id": "mode",
+     "es": "ENG MODE a NORM; APU bleed off si no la usas para el despegue",
+     "en": "ENG MODE back to NORM; APU bleed off unless used for takeoff"
+    },
+    {
+     "id": "flapsto",
+     "es": "Flaps de despegue (CONF 1+F o 2 según la pista y el peso, página PERF)",
+     "en": "Takeoff flaps (CONF 1+F or 2 depending on runway and weight, PERF page)",
+     "check": [
+      "flaps_idx",
+      ">=",
+      1
+     ]
+    },
+    {
+     "id": "spl",
+     "es": "Spoilers en ARM",
+     "en": "Spoilers ARMED",
+     "check": [
+      "spoilers_armed",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "abrk",
+     "es": "Autobrake en MAX para el despegue",
+     "en": "Autobrake MAX for takeoff"
+    },
+    {
+     "id": "trim",
+     "es": "Trim de cabeceo según el CG de la carga (indicado en PERF)",
+     "en": "Pitch trim for the loaded CG (shown on PERF)"
+    },
+    {
+     "id": "txl",
+     "es": "Luz de rodaje ON",
+     "en": "Taxi light ON",
+     "check": [
+      "light_taxi",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "rel",
+     "es": "Suelta el freno de estacionamiento cuando tengas autorización",
+     "en": "Release the parking brake when cleared",
+     "check": [
+      "parking_brake",
+      "==",
+      0
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "taxi": {
+   "say": {
+    "es": "Rodando. Prueba los frenos y revisa el despegue.",
+    "en": "Taxiing. Test the brakes and review the takeoff."
+   },
+   "items": [
+    {
+     "id": "btest",
+     "es": "Prueba los frenos al empezar a rodar",
+     "en": "Brake check as you start rolling"
+    },
+    {
+     "id": "txl",
+     "es": "Luz de rodaje ON",
+     "en": "Taxi light ON",
+     "check": [
+      "light_taxi",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "toconf",
+     "es": "Pulsa T.O. CONFIG TEST en el pedestal: debe dar 'CONFIG NORMAL'",
+     "en": "Press T.O. CONFIG TEST on the pedestal: it must say 'CONFIG NORMAL'"
+    },
+    {
+     "id": "fl",
+     "es": "Flaps de despegue puestos",
+     "en": "Takeoff flaps set",
+     "check": [
+      "flaps_idx",
+      ">=",
+      1
+     ]
+    },
+    {
+     "id": "land",
+     "es": "Antes de alinearte: luces de aterrizaje ON",
+     "en": "Before lining up: landing lights ON",
+     "check": [
+      "light_landing",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "strb",
+     "es": "Strobes ON al entrar en pista",
+     "en": "Strobes ON when entering the runway",
+     "check": [
+      "light_strobe",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "tcas",
+     "es": "Transpondedor y TCAS en TA/RA",
+     "en": "Transponder and TCAS on TA/RA"
+    }
+   ],
+   "calls": [
+    {
+     "id": "fast",
+     "when": [
+      [
+       "gs_kt",
+       ">",
+       30
+      ]
+     ],
+     "es": "Vas muy rápido para rodar: máximo 30 nudos en recta y 10 en curvas.",
+     "en": "Too fast for taxiing: 30 knots maximum on straights, 10 in turns."
+    }
+   ]
+  },
+  "takeoff": {
+   "say": {
+    "es": "Despegue. Potencia TOGA o FLEX y mantén el eje de pista.",
+    "en": "Takeoff. TOGA or FLEX thrust and keep the centreline."
+   },
+   "items": [
+    {
+     "id": "thr",
+     "es": "Palancas a FLX/TOGA; comprueba que salen las N1 y la EPR esperadas",
+     "en": "Thrust levers to FLX/TOGA; check the expected N1"
+    },
+    {
+     "id": "up",
+     "es": "Tren arriba al tener ritmo de ascenso positivo",
+     "en": "Gear up with a positive rate",
+     "check": [
+      "gear",
+      "==",
+      0
+     ]
+    }
+   ],
+   "calls": [
+    {
+     "id": "k80",
+     "when": [
+      [
+       "ias_kt",
+       ">=",
+       80
+      ],
+      [
+       "on_ground",
+       "==",
+       1
+      ]
+     ],
+     "es": "Ochenta nudos. Comprueba que los dos velocímetros coinciden.",
+     "en": "Eighty knots. Check both airspeed indicators agree."
+    },
+    {
+     "id": "kvr",
+     "when": [
+      [
+       "ias_kt",
+       ">=",
+       125
+      ],
+      [
+       "on_ground",
+       "==",
+       1
+      ]
+     ],
+     "es": "Rota en VR, la tienes en la página PERF del MCDU. Unos tres grados por segundo.",
+     "en": "Rotate at VR, it is on the MCDU PERF page. About three degrees per second."
+    },
+    {
+     "id": "kpos",
+     "when": [
+      [
+       "vs_fpm",
+       ">",
+       300
+      ],
+      [
+       "agl_ft",
+       ">",
+       30
+      ],
+      [
+       "gear",
+       "==",
+       1
+      ]
+     ],
+     "es": "Ritmo positivo: tren arriba.",
+     "en": "Positive rate: gear up."
+    }
+   ]
+  },
+  "climb": {
+   "say": {
+    "es": "Ascenso. Retrae flaps con las velocidades S, F y verde punto, y conecta el piloto automático.",
+    "en": "Climb. Retract flaps on S, F and green dot speeds and engage the autopilot."
+   },
+   "items": [
+    {
+     "id": "gr",
+     "es": "Tren arriba",
+     "en": "Gear up",
+     "check": [
+      "gear",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "ap",
+     "es": "Piloto automático conectado (por encima de 100 ft AGL)",
+     "en": "Autopilot engaged (above 100 ft AGL)",
+     "check": [
+      "autopilot",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "fl",
+     "es": "Flaps arriba (al llegar a la velocidad O/verde punto)",
+     "en": "Flaps up (at O / green dot speed)",
+     "check": [
+      "flaps_idx",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "ll",
+     "es": "Luces de aterrizaje OFF al pasar 10.000 ft",
+     "en": "Landing lights OFF passing 10,000 ft",
+     "check": [
+      "light_landing",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "std",
+     "es": "Al pasar la altitud de transición, altímetro en STD (1013)",
+     "en": "At the transition altitude set the altimeter to STD (1013)"
+    }
+   ],
+   "calls": [
+    {
+     "id": "k250",
+     "when": [
+      [
+       "alt_ft",
+       ">",
+       9500
+      ],
+      [
+       "alt_ft",
+       "<",
+       10500
+      ]
+     ],
+     "es": "Pasando 10.000 pies: luces de aterrizaje fuera y ya puedes acelerar por encima de 250 nudos.",
+     "en": "Passing 10,000 feet: landing lights off and you may accelerate above 250 knots."
+    },
+    {
+     "id": "gd",
+     "when": [
+      [
+       "flaps_idx",
+       ">=",
+       1
+      ],
+      [
+       "ias_kt",
+       ">",
+       245
+      ],
+      [
+       "agl_ft",
+       ">",
+       1500
+      ]
+     ],
+     "es": "Con flaps fuera y esa velocidad te pasas del límite: retráelos ya.",
+     "en": "Flaps out at this speed will exceed the limit: retract them now."
+    }
+   ]
+  },
+  "cruise": {
+   "say": {
+    "es": "Crucero. Es buen momento para revisar el combustible y preparar la llegada.",
+    "en": "Cruise. A good time to check fuel and prepare the arrival."
+   },
+   "items": [
+    {
+     "id": "fuel",
+     "es": "Compara el combustible a bordo con el previsto en el MCDU (FUEL PRED)",
+     "en": "Compare the fuel on board with the MCDU prediction (FUEL PRED)"
+    },
+    {
+     "id": "atis",
+     "es": "Consigue el METAR/ATIS del destino y anota el QNH",
+     "en": "Get the destination METAR/ATIS and note the QNH"
+    },
+    {
+     "id": "arr",
+     "es": "Prepara la llegada en el MCDU: STAR, pista, ILS y página PERF APPR (viento, QNH, temperatura)",
+     "en": "Set up the arrival in the MCDU: STAR, runway, ILS and the PERF APPR page (wind, QNH, temperature)"
+    },
+    {
+     "id": "brief",
+     "es": "Briefing de aproximación: ruta, altitudes, aproximación frustrada",
+     "en": "Approach briefing: route, altitudes, missed approach"
+    }
+   ],
+   "calls": []
+  },
+  "descent": {
+   "say": {
+    "es": "Descenso. Velocidad máxima 250 nudos por debajo de 10.000 pies.",
+    "en": "Descent. 250 knots maximum below 10,000 feet."
+   },
+   "items": [
+    {
+     "id": "qnh",
+     "es": "Al pasar el nivel de transición, QNH puesto",
+     "en": "QNH set at the transition level"
+    },
+    {
+     "id": "seat",
+     "es": "Cinturones puestos (SEAT BELTS ON)",
+     "en": "Seat belts ON"
+    },
+    {
+     "id": "ll",
+     "es": "Luces de aterrizaje ON al pasar 10.000 ft",
+     "en": "Landing lights ON passing 10,000 ft",
+     "check": [
+      "light_landing",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "abk",
+     "es": "Autobrake según la pista: LO o MED",
+     "en": "Autobrake for the runway: LO or MED"
+    },
+    {
+     "id": "land",
+     "es": "Peso de aterrizaje y elevación del aeropuerto en PERF APPR",
+     "en": "Landing weight and airport elevation on PERF APPR"
+    }
+   ],
+   "calls": [
+    {
+     "id": "k250",
+     "when": [
+      [
+       "alt_ft",
+       ">",
+       10000
+      ],
+      [
+       "alt_ft",
+       "<",
+       10800
+      ],
+      [
+       "ias_kt",
+       ">",
+       255
+      ]
+     ],
+     "es": "Acércate a 10.000 pies: reduce a 250 nudos o menos.",
+     "en": "Approaching 10,000 feet: slow to 250 knots or less."
+    },
+    {
+     "id": "k10",
+     "when": [
+      [
+       "alt_ft",
+       "<",
+       10000
+      ],
+      [
+       "alt_ft",
+       ">",
+       9300
+      ]
+     ],
+     "es": "Pasando 10.000 pies: luces de aterrizaje ON y revisa cinturones.",
+     "en": "Passing 10,000 feet: landing lights ON and check the seat belts."
+    }
+   ]
+  },
+  "approach": {
+   "say": {
+    "es": "Aproximación. Configura el avión con la escalera de flaps. Tu velocidad de aproximación es unos {vapp} nudos.",
+    "en": "Approach. Configure with the flap schedule. Your approach speed is about {vapp} knots."
+   },
+   "items": [
+    {
+     "id": "f1",
+     "es": "Flaps 1 por debajo de 230 nudos",
+     "en": "Flaps 1 below 230 knots",
+     "check": [
+      "flaps_idx",
+      ">=",
+      1
+     ]
+    },
+    {
+     "id": "f2",
+     "es": "Flaps 2 por debajo de 200 nudos",
+     "en": "Flaps 2 below 200 knots",
+     "check": [
+      "flaps_idx",
+      ">=",
+      2
+     ]
+    },
+    {
+     "id": "gear",
+     "es": "Tren abajo (por debajo de 250 nudos) y spoilers en ARM",
+     "en": "Gear down (below 250 knots) and spoilers ARMED",
+     "check": [
+      "gear",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "arm",
+     "es": "Spoilers en ARM",
+     "en": "Spoilers ARMED",
+     "check": [
+      "spoilers_armed",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "f3",
+     "es": "Flaps 3 por debajo de 185 nudos",
+     "en": "Flaps 3 below 185 knots",
+     "check": [
+      "flaps_idx",
+      ">=",
+      3
+     ]
+    },
+    {
+     "id": "full",
+     "es": "Flaps FULL por debajo de 177 nudos, velocidad objetivo {vapp}",
+     "en": "Flaps FULL below 177 knots, target speed {vapp}",
+     "check": [
+      "flaps_idx",
+      "==",
+      4
+     ]
+    },
+    {
+     "id": "ll",
+     "es": "Luces de aterrizaje ON",
+     "en": "Landing lights ON",
+     "check": [
+      "light_landing",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "stab",
+     "es": "A 1.000 ft AGL estabilizado: velocidad, tren, flaps y senda correctos",
+     "en": "Stabilised at 1,000 ft AGL: speed, gear, flaps and path correct"
+    }
+   ],
+   "calls": [
+    {
+     "id": "k1000",
+     "when": [
+      [
+       "agl_ft",
+       "<",
+       1100
+      ],
+      [
+       "agl_ft",
+       ">",
+       900
+      ]
+     ],
+     "es": "Mil pies. Debes estar estabilizado: velocidad {vapp}, tren abajo y flaps full. Si no, ve al aire.",
+     "en": "One thousand feet. You must be stabilised: speed {vapp}, gear down, flaps full. If not, go around."
+    },
+    {
+     "id": "k500",
+     "when": [
+      [
+       "agl_ft",
+       "<",
+       550
+      ],
+      [
+       "agl_ft",
+       ">",
+       450
+      ]
+     ],
+     "es": "Quinientos pies.",
+     "en": "Five hundred feet."
+    }
+   ]
+  },
+  "landing": {
+   "say": {
+    "es": "Aterrizando. Mantén el eje y frena.",
+    "en": "Landing. Keep the centreline and brake."
+   },
+   "items": [
+    {
+     "id": "rev",
+     "es": "Reversas al tocar, quítalas a unos 70 nudos",
+     "en": "Reversers on touchdown, stow them around 70 knots"
+    }
+   ],
+   "calls": [
+    {
+     "id": "k70",
+     "when": [
+      [
+       "gs_kt",
+       "<",
+       75
+      ]
+     ],
+     "es": "Setenta nudos: reversas fuera.",
+     "en": "Seventy knots: reversers idle."
+    }
+   ]
+  },
+  "taxi_in": {
+   "say": {
+    "es": "Rodaje a la puerta. Limpia el avión.",
+    "en": "Taxi to the gate. Clean up the aircraft."
+   },
+   "items": [
+    {
+     "id": "fl",
+     "es": "Flaps arriba",
+     "en": "Flaps up",
+     "check": [
+      "flaps_idx",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "spl",
+     "es": "Spoilers desarmados",
+     "en": "Spoilers disarmed",
+     "check": [
+      "spoilers_armed",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "ll",
+     "es": "Luces de aterrizaje OFF",
+     "en": "Landing lights OFF",
+     "check": [
+      "light_landing",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "str",
+     "es": "Strobes OFF",
+     "en": "Strobes OFF",
+     "check": [
+      "light_strobe",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "rad",
+     "es": "Radar y TCAS en STBY",
+     "en": "Radar and TCAS on STBY"
+    },
+    {
+     "id": "apu",
+     "es": "APU START antes de apagar motores",
+     "en": "APU START before shutting the engines down"
+    },
+    {
+     "id": "txl",
+     "es": "Luz de rodaje ON",
+     "en": "Taxi light ON",
+     "check": [
+      "light_taxi",
+      "==",
+      1
+     ]
+    }
+   ],
+   "calls": [
+    {
+     "id": "fast",
+     "when": [
+      [
+       "gs_kt",
+       ">",
+       30
+      ]
+     ],
+     "es": "Rodaje: máximo 30 nudos.",
+     "en": "Taxi: 30 knots maximum."
+    }
+   ]
+  },
+  "shutdown": {
+   "say": {
+    "es": "Aparcado. Apaga todo siguiendo el procedimiento.",
+    "en": "Parked. Shut everything down."
+   },
+   "items": [
+    {
+     "id": "brk",
+     "es": "Freno de estacionamiento puesto",
+     "en": "Parking brake set",
+     "check": [
+      "parking_brake",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "eng",
+     "es": "ENG MASTER 1 y 2 en OFF",
+     "en": "ENG MASTER 1 and 2 OFF"
+    },
+    {
+     "id": "bcn",
+     "es": "Beacon OFF",
+     "en": "Beacon OFF",
+     "check": [
+      "light_beacon",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "seat",
+     "es": "Cinturones OFF",
+     "en": "Seat belts OFF"
+    },
+    {
+     "id": "pwr",
+     "es": "APU y baterías en OFF cuando termines",
+     "en": "APU and batteries OFF when you are done"
+    }
+   ],
+   "calls": []
+  }
+ }
+}

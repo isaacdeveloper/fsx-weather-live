@@ -1,0 +1,67 @@
+"""Which phase of the flight the aircraft is in, worked out from the telemetry alone."""
+
+PHASES = ("cold", "parked", "taxi", "takeoff", "climb", "cruise", "descent", "approach",
+          "landing", "taxi_in", "shutdown")
+
+# Seconds a new phase has to hold before it is announced (so a bump does not flip it back and forth).
+HOLD = {"takeoff": 2.0, "landing": 2.0, "cruise": 30.0}
+HOLD_DEFAULT = 6.0
+
+
+class PhaseTracker:
+    """Feed it one sample per second: a dict with on_ground, gs_kt, agl_ft, vs_fpm, gear, flaps_idx, eng."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.phase = None
+        self.flown = False        # has this flight been airborne yet
+        self._cand = None
+        self._since = 0.0
+
+    def _raw(self, s):
+        gs = s.get("gs_kt", 0)
+        if s.get("on_ground"):
+            if self.flown:
+                if gs >= 40:
+                    return "landing"
+                return "taxi_in" if s.get("eng") else "shutdown"
+            if not s.get("eng"):
+                return "cold"
+            if gs >= 40:
+                return "takeoff"
+            return "taxi" if gs >= 3 else "parked"
+        agl, vs, prev = s.get("agl_ft", 0), s.get("vs_fpm", 0), self.phase
+        if prev == "takeoff" and agl < 1500 and vs > -300:
+            return "takeoff"
+        if agl < 3500 and (s.get("gear") or s.get("flaps_idx", 0) > 0) and vs < 300 \
+                and prev not in ("takeoff", "climb", None):
+            return "approach"
+        if vs > 500:
+            return "climb"
+        if vs < -500:
+            return "descent"
+        if prev in ("descent", "approach"):
+            return prev                  # levelling off on the way: still the same phase
+        return "cruise" if agl > 2000 else (prev or "climb")
+
+    def update(self, s, now):
+        """Returns the current phase and whether it just changed."""
+        if not s.get("on_ground") and s.get("agl_ft", 0) > 20:
+            self.flown = True
+        if self.phase == "shutdown" and s.get("eng"):
+            self.flown = False           # engines started again: another flight
+        raw = self._raw(s)
+        if self.phase is None:
+            self.phase = raw
+            return raw, True
+        if raw == self.phase:
+            self._cand = None
+            return raw, False
+        if raw != self._cand:
+            self._cand, self._since = raw, now
+        if now - self._since >= HOLD.get(raw, HOLD_DEFAULT):
+            self.phase, self._cand = raw, None
+            return raw, True
+        return self.phase, False

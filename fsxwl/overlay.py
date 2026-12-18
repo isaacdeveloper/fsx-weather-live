@@ -66,6 +66,10 @@ class Overlay:
             self.app.radar.attach(root)     # same thread: Tk allows only one
         except Exception as e:
             self.app.log(t("ov_fail", err=e))
+        try:
+            self.app.coachwin.attach(root)
+        except Exception as e:
+            self.app.log(t("ov_fail", err=e))
         root.mainloop()
 
     def _on_drag(self, e):
