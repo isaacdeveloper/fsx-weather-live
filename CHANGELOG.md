@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-22
+
+### Fixed
+- Closing the instructor window (or unticking its checkbox) now really turns it off: it stops following the flight, speaking, answering the chat and calling Claude. Ticking it again resumes from the current phase.
+
 ## [0.15.0] - 2026-12-18
 
 ### Added

@@ -93,7 +93,7 @@ class Coach:
     def __init__(self, app):
         self.app = app
         cfg = app.cfg
-        self.visible = bool(cfg.get("coach", True))
+        self._visible = bool(cfg.get("coach", True))
         self.lock = threading.RLock()
         self.profiles = load_profiles()
         self.profile = None
@@ -117,6 +117,26 @@ class Coach:
         self.history = []                   # [(question, answer)] for the chat
         self.busy = False
         self._stop = threading.Event()
+
+    # ---------- on / off ----------
+    @property
+    def visible(self):
+        return self._visible
+
+    @visible.setter
+    def visible(self, on):
+        """Window closed = instructor off: no tracking, no voice, no chat, no calls to Claude."""
+        on = bool(on)
+        if on == self._visible:
+            return
+        self._visible = on
+        if not on:
+            self.speaker.cancel()
+        else:
+            with self.lock:
+                self.tracker.reset()        # starts again from the current phase
+                self.fired.clear()
+                self.items = []
 
     # ---------- life cycle ----------
     def start(self):
@@ -145,6 +165,8 @@ class Coach:
 
     # ---------- output ----------
     def say(self, kind, text, speak=True):
+        if not self._visible:
+            return
         with self.lock:
             self._seq += 1
             self.messages.append({"id": self._seq, "kind": kind, "text": text})
@@ -166,6 +188,8 @@ class Coach:
                 self.app.log("coach: %r" % (e,))
 
     def step(self, now):
+        if not self._visible:
+            return
         sim = self.app.sim
         pos, info = sim.pos, sim.info
         if not (sim.connected and pos and info) or now - pos.get("t", 0) > 5 \
@@ -268,7 +292,7 @@ class Coach:
     # ---------- chat ----------
     def ask(self, question, with_screen=False):
         question = question.strip()
-        if not question or self.busy:
+        if not question or self.busy or not self._visible:
             return
         self.say("you", question + (" 📷" if with_screen else ""), speak=False)
         backend = ai.pick_backend(self.backend_choice, self.app.base_dir)
