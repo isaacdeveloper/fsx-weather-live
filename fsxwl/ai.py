@@ -20,6 +20,8 @@ URL = "https://api.anthropic.com/v1/messages"
 VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 CLI_MODEL = "sonnet"       # alias understood by Claude Code
+MONITOR_MODEL = "claude-haiku-5-5"     # the copilot's looks: fast and cheap
+MONITOR_CLI_MODEL = "haiku"
 CLI_TIMEOUT = 120
 HISTORY_TURNS = 8
 MAX_TOKENS = 450
@@ -41,6 +43,11 @@ def load_key(base_dir):
     except (OSError, ValueError, AttributeError):
         return ""
     return "" if key.startswith("CHANGE-ME") else key
+
+
+SEE_RULE = ("- If you need to READ the MCDU, FCU, ECAM or overhead to help (before takeoff, at the top of the "
+            "descent, in the approach briefing), answer exactly %s and a screenshot is sent to you at once. Do it "
+            "rarely, only at moments that matter. With a screenshot, say only what you can really read.\n")
 
 
 def monitor_prompt(ctx):
@@ -67,6 +74,13 @@ def monitor_prompt(ctx):
         "- React to what the pilot actually did ('events') and to what the state shows. The phase of flight is "
         "auto-detected and can be wrong: trust the state. Nobody is speaking to you unless the pilot's message "
         "is in 'recent': this is you speaking up on your own.\n"
+        "- 'navigation' holds numbers already calculated locally (top of descent, height against a 3:1 path, "
+        "vertical speed needed, wind on the runway the wind favours, destination QNH and elevation): use them, "
+        "do not redo the arithmetic. Give a heads-up about 10 to 15 NM before the top of descent, say if the "
+        "pilot is high or low on the path, and remind the altimeter setting for the descent when the QNH set "
+        "(state.qnh_mb) differs from the destination's. The runway is only a hint from the wind (no runway "
+        "database): say 'by the wind it would be 33, confirm with ATIS'.\n"
+        "%s"
         "- The pilot can give you orders in the chat ('pilot_orders' in the state, oldest first, with how long ago): "
         "obey them while they make sense ('stay quiet until takeoff', 'remind me of the flaps', 'call 10,000 ft', "
         "'I do the start-up myself'), and a later order cancels an earlier one.\n"
@@ -82,7 +96,7 @@ def monitor_prompt(ctx):
         "This is a simulator, for training only.\n"
         "- Aircraft: %s (profile: %s). The procedures below are your reference.\n\n"
         "Procedures by phase (JSON):\n%s\n\nLimits (JSON): %s"
-        % (lang, SILENT_TOKEN, ctx["aircraft"] or "unknown", ctx["profile"] or "generic",
+        % (lang, SILENT_TOKEN, SEE_RULE % SCREEN_TOKEN if ctx.get("can_see") else "", ctx["aircraft"] or "unknown", ctx["profile"] or "generic",
            json.dumps(ctx["procedures"], ensure_ascii=False), json.dumps(ctx["limits"]))
     )
 
@@ -124,7 +138,7 @@ def system_prompt(ctx):
 def snapshot(ctx):
     extra = {"events": ctx["events"]} if ctx.get("events") is not None else {}
     return json.dumps({**extra, "phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
-                       "pending_items": ctx["pending"], "pilot_orders": ctx.get("pilot_orders", []), "flight": ctx["flight"], "weather": ctx["weather"],
+                       "pending_items": ctx["pending"], "pilot_orders": ctx.get("pilot_orders", []), "navigation": ctx.get("navigation", {}), "flight": ctx["flight"], "weather": ctx["weather"],
                        "so_far": ctx["so_far"]}, ensure_ascii=False)
 
 

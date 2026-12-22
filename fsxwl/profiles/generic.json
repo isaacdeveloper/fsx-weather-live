@@ -193,6 +193,64 @@
     }
    ],
    "calls": []
+  },
+  "lineup": {
+   "say": {
+    "es": "En el punto de espera o alineado. Última revisión antes de despegar.",
+    "en": "At the holding point or lined up. Last check before takeoff."
+   },
+   "items": [
+    {
+     "id": "clr",
+     "es": "Autorización de despegue de ATC",
+     "en": "Takeoff clearance from ATC"
+    },
+    {
+     "id": "strb",
+     "es": "Strobes y luces de aterrizaje ON",
+     "en": "Strobes and landing lights ON",
+     "check": [
+      "light_strobe",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "fl",
+     "es": "Flaps de despegue puestos",
+     "en": "Takeoff flaps set",
+     "check": [
+      "flaps_idx",
+      ">=",
+      1
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "go_around": {
+   "say": {
+    "es": "Ida al aire. Potencia de despegue, morro arriba y avisa a ATC.",
+    "en": "Go-around. Takeoff power, pitch up and tell ATC."
+   },
+   "items": [
+    {
+     "id": "up",
+     "es": "Tren arriba con ritmo positivo",
+     "en": "Gear up with a positive rate",
+     "check": [
+      "gear",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "atc",
+     "es": "Avisa a ATC: ida al aire",
+     "en": "Tell ATC you are going around"
+    }
+   ],
+   "calls": []
   }
  }
 }

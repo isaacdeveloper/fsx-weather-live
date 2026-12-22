@@ -1,7 +1,7 @@
 """Which phase of the flight the aircraft is in, worked out from the telemetry alone."""
 
-PHASES = ("cold", "parked", "taxi", "takeoff", "climb", "cruise", "descent", "approach",
-          "landing", "taxi_in", "shutdown")
+PHASES = ("cold", "parked", "taxi", "lineup", "takeoff", "climb", "cruise", "descent", "approach",
+          "go_around", "landing", "taxi_in", "shutdown")
 
 # Seconds a new phase has to hold before it is announced (so a bump does not flip it back and forth).
 HOLD = {"takeoff": 2.0, "landing": 2.0, "cruise": 30.0}
@@ -31,10 +31,21 @@ class PhaseTracker:
                 return "cold"
             if gs >= 40:
                 return "takeoff"
-            return "taxi" if gs >= 3 else "parked"
+            if gs >= 3:
+                return "taxi"
+            # Stopped with strobes, landing lights and takeoff flaps: holding short or lined up.
+            if s.get("light_strobe") and s.get("light_landing") and s.get("flaps_idx", 0) >= 1 \
+                    and not s.get("parking_brake"):
+                return "lineup"
+            return "parked"
         agl, vs, prev = s.get("agl_ft", 0), s.get("vs_fpm", 0), self.phase
-        if prev == "takeoff" and agl < 1500 and vs > -300:
-            return "takeoff"
+        if prev in ("takeoff", "landing") and agl < 1500 and vs > -300:
+            return "takeoff"             # (from "landing": touch and go)
+        configured = s.get("gear") or s.get("flaps_idx", 0) > 0
+        if prev == "approach" and configured and agl < 3500 and vs > 700:
+            return "go_around"
+        if prev == "go_around" and agl < 3000 and vs > -200:
+            return "go_around"
         if agl < 3500 and (s.get("gear") or s.get("flaps_idx", 0) > 0) and vs < 300 \
                 and prev not in ("takeoff", "climb"):
             return "approach"

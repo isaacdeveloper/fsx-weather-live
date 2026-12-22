@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
+### Added
+- The copilot's looks use a fast model (Haiku; `coach_monitor_model` to change it) while the chat keeps Sonnet. A reply that arrives after the situation changed (phase, gear, flaps, engines, on the ground) is dropped, and a new look follows.
+- The copilot can ask for a screenshot of the cockpit by itself (MCDU, FCU, ECAM) at key moments, at most every 90 seconds. `coach_auto_screen: false` turns it off.
+- New phases: line-up / holding point, go-around (with its own procedure) and touch-and-go. Everything stops while FSX is paused.
+- Navigation numbers calculated locally and given to Claude: top of descent (3:1) and distance to it, height above or below the 3:1 path, vertical speed needed, elevation and QNH of the destination, and the runway the wind favours with its head and crosswind (a hint: there is no runway database).
+
 ## [0.16.1] - 2026-12-22
 
 ### Added

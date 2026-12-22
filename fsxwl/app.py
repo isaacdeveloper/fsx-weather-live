@@ -43,6 +43,8 @@ DEFAULTS = {
     "coach": True,                  # floating flight instructor window
     "coach_copilot": True,          # the instructor is a copilot: Claude watches the flight and speaks up on its own
     "coach_beat": 45,               # seconds between looks when nothing has changed (more = fewer calls to Claude)
+    "coach_monitor_model": "",      # model of the copilot's looks: "" = "haiku" with Claude Code, claude-haiku-5-5 with the API (fast)
+    "coach_auto_screen": True,      # the copilot may ask for a screenshot of the cockpit (MCDU, FCU...) at key moments, at most every 90 s
     "coach_voice": True,            # the instructor speaks (Windows voices)
     "coach_backend": "auto",        # chat: "auto" (Claude Code on this PC, else API key), "cli" or "api"
     "coach_screen": "fsx",          # screenshots for the instructor: "fsx" (FSX window), "primary" or "all" monitors

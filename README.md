@@ -96,6 +96,8 @@ Each flight gets its own id and is stored as one JSON file on the server, delete
 | `coach` | `true` | Show the flight instructor window at startup |
 | `coach_copilot` | `true` | Copilot mode: Claude watches the flight and speaks up on its own (needs Claude Code or an API key; `false` = only local phase announcements) |
 | `coach_beat` | `45` | Seconds between looks of the copilot when nothing has changed (it also looks a few seconds after every change) |
+| `coach_monitor_model` | `""` | Model of the copilot's looks (`""` = Haiku: fast and cheap); the chat uses `coach_model` |
+| `coach_auto_screen` | `true` | The copilot may ask for a cockpit screenshot at key moments (at most every 90 s) |
 | `coach_voice` | `true` | The instructor speaks aloud |
 | `coach_backend` | `"auto"` | Chat: `"auto"` (Claude Code on this PC, else API key), `"cli"` or `"api"` |
 | `coach_screen` | `"fsx"` | What the 📷 screenshot captures: `"fsx"`, `"primary"` or `"all"` |

@@ -125,7 +125,7 @@ class FakeSim:
 class TestCoach(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        cfg = dict(DEFAULTS, simconnect_dll="x.dll", coach_voice=False, language="es")
+        cfg = dict(DEFAULTS, simconnect_dll="x.dll", coach_voice=False, coach_copilot=False, language="es")
         self.app = App(self.tmp, cfg)
         self.app.sim = FakeSim()
         self.coach = self.app.coach
@@ -255,7 +255,7 @@ class TestAi(unittest.TestCase):
             self.assertEqual(ai.ask_cli("claude", "sonnet", self.ctx, [("a", "b")], "¿y ahora?"), "Flaps 2.")
         self.assertIn("¿y ahora?", seen["input"])
         self.assertIn("Pilot: a", seen["input"])
-        self.assertIn("flight instructor", seen["system"])
+        self.assertIn("first officer", seen["system"])
         self.assertEqual(seen["cmd"][seen["cmd"].index("--tools") + 1], "")
         self.assertFalse(os.path.exists(seen["cwd"]))
         with mock.patch("subprocess.run", return_value=mock.Mock(returncode=1, stdout=b"", stderr=b"not logged in")):

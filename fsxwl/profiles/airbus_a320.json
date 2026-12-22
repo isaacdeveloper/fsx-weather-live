@@ -776,6 +776,104 @@
     }
    ],
    "calls": []
+  },
+  "lineup": {
+   "say": {
+    "es": "En el punto de espera o alineado. Última revisión antes de despegar.",
+    "en": "At the holding point or lined up. Last check before takeoff."
+   },
+   "items": [
+    {
+     "id": "clr",
+     "es": "Autorización de despegue de ATC",
+     "en": "Takeoff clearance from ATC"
+    },
+    {
+     "id": "strb",
+     "es": "Strobes ON",
+     "en": "Strobes ON",
+     "check": [
+      "light_strobe",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "land",
+     "es": "Luces de aterrizaje ON",
+     "en": "Landing lights ON",
+     "check": [
+      "light_landing",
+      "==",
+      1
+     ]
+    },
+    {
+     "id": "fl",
+     "es": "Flaps de despegue puestos",
+     "en": "Takeoff flaps set",
+     "check": [
+      "flaps_idx",
+      ">=",
+      1
+     ]
+    },
+    {
+     "id": "tcas",
+     "es": "Transpondedor y TCAS en TA/RA",
+     "en": "Transponder and TCAS on TA/RA"
+    },
+    {
+     "id": "brk",
+     "es": "Freno de aparcamiento quitado",
+     "en": "Parking brake off",
+     "check": [
+      "parking_brake",
+      "==",
+      0
+     ]
+    }
+   ],
+   "calls": []
+  },
+  "go_around": {
+   "say": {
+    "es": "Ida al aire. TOGA, sigue los directores de vuelo y avisa a ATC.",
+    "en": "Go-around. TOGA, follow the flight directors and tell ATC."
+   },
+   "items": [
+    {
+     "id": "toga",
+     "es": "Potencia TOGA y morro arriba siguiendo los directores",
+     "en": "TOGA thrust and pitch up following the flight directors"
+    },
+    {
+     "id": "up",
+     "es": "Tren arriba con ritmo de ascenso positivo",
+     "en": "Gear up with a positive rate of climb",
+     "check": [
+      "gear",
+      "==",
+      0
+     ]
+    },
+    {
+     "id": "fl",
+     "es": "Retrae flaps un paso (CONF 3 si venías en FULL)",
+     "en": "Retract flaps one step (CONF 3 if you were in FULL)"
+    },
+    {
+     "id": "atc",
+     "es": "Avisa a ATC: ida al aire",
+     "en": "Tell ATC you are going around"
+    },
+    {
+     "id": "dec",
+     "es": "Decide: nueva aproximación o alternativo",
+     "en": "Decide: new approach or alternate"
+    }
+   ],
+   "calls": []
   }
  }
 }

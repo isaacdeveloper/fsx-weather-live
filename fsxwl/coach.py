@@ -12,7 +12,8 @@ import threading
 import time
 from collections import deque
 
-from . import ai, flight, net, screen
+from . import ai, flight, navcalc, net, screen
+from .metar import parse_metar
 from .i18n import get_lang, t
 from .phase import PhaseTracker
 from .speech import Speaker
@@ -110,6 +111,11 @@ class Coach:
         self.model = cfg.get("coach_model", "")
         self.phase_log = []                 # [{"phase", "at_min"}] what this flight has gone through
         self.airports = {}                  # icao -> (time, METAR)
+        self.airport_info = {}              # icao -> {"elev_ft", "wind_dir", "wind_kt", "qnh_hpa"}
+        self.monitor_model = cfg.get("coach_monitor_model", "")
+        self.auto_screen = bool(cfg.get("coach_auto_screen", True))
+        self._last_shot = 0
+        self._clk = (None, 0)               # (simulator clock, real time it last moved): pause detection
         self.screen_mode = cfg.get("coach_screen", "fsx")
         self.cache = {}                     # (phase, question) -> answer: the same doubt is not asked twice
         self.orders = deque(maxlen=8)       # what the pilot typed: standing orders for the copilot
@@ -219,6 +225,13 @@ class Coach:
         if not (sim.connected and pos and info) or now - pos.get("t", 0) > 5 \
                 or flight.in_menu(pos["lat"], pos["lon"]):
             return
+        clk = info.get("sim_clock")
+        if clk is not None:
+            if clk != self._clk[0]:
+                self._clk = (clk, now)
+            elif now - self._clk[1] > 3:
+                self.sample_t = 0           # FSX is paused: nothing to follow, nothing to say
+                return
         s = build_sample(pos, info)
         title = info.get("title", "")
         with self.lock:
@@ -378,11 +391,20 @@ class Coach:
             ctx = self.context()
             now = time.time()
             ctx["mode"] = "monitor"
+            ctx["can_see"] = self.auto_screen
+            sig = self._sig()
             ctx["events"] = ["%ds ago: %s" % (now - t, txt) for t, txt in ev]
             question = ("Your look at the instrument panel now. 'events' are what changed since your last look. "
                         "Say what you would say out loud, or exactly %s if there is nothing worth saying." % ai.SILENT_TOKEN)
-            reply = self._ask_ai(backend, ctx, [], question, None)
+            reply = self._ask_ai(backend, ctx, [], question, None, monitor=True)
+            if ai.SCREEN_TOKEN in reply and self.auto_screen and time.time() - self._last_shot > 90:
+                self._last_shot = time.time()
+                image = self._shot()
+                if image:
+                    reply = self._ask_ai(backend, ctx, [], question, image, monitor=True)
             if not self._visible or self.busy:
+                return
+            if self._sig() != sig:          # the situation moved on while Claude was thinking: new look will follow
                 return
             reply = reply.replace(ai.SILENT_TOKEN, "").replace(ai.SCREEN_TOKEN, "").strip()
             if reply:
@@ -400,11 +422,18 @@ class Coach:
             self._last_look = time.time()
             self._looking = False
 
-    def _ask_ai(self, backend, ctx, history, question, image):
+    def _ask_ai(self, backend, ctx, history, question, image, monitor=False):
         kind, secret = backend
         if kind == "cli":
-            return ai.ask_cli(secret, self.model or ai.CLI_MODEL, ctx, history, question, image)
-        return ai.ask(secret, self.model or ai.DEFAULT_MODEL, ctx, history, question, image)
+            model = (self.monitor_model or ai.MONITOR_CLI_MODEL) if monitor else (self.model or ai.CLI_MODEL)
+            return ai.ask_cli(secret, model, ctx, history, question, image)
+        model = (self.monitor_model or ai.MONITOR_MODEL) if monitor else (self.model or ai.DEFAULT_MODEL)
+        return ai.ask(secret, model, ctx, history, question, image)
+
+    def _sig(self):
+        """What must still hold when a reply arrives for it to be worth saying."""
+        s = self.sample
+        return (self.tracker.phase, s.get("gear"), s.get("flaps_idx"), s.get("on_ground"), s.get("eng"))
 
     # ---------- what the windows read ----------
     def toggle(self, item_id):
@@ -493,6 +522,12 @@ class Coach:
                 try:
                     found = net.metars_by_ids([icao])
                     self.airports[icao] = (time.time(), found[0]["raw"] if found else "")
+                    if found:
+                        d = parse_metar(found[0]["raw"])
+                        w, em = d.get("wind") or {}, found[0].get("elev_m")
+                        self.airport_info[icao] = {
+                            "elev_ft": round(em * 3.28084) if em is not None else None,
+                            "wind_dir": w.get("dir"), "wind_kt": w.get("kt"), "qnh_hpa": d.get("qnh_hpa")}
                 except Exception:
                     self.airports[icao] = (time.time() - 600, "")      # try again in 5 minutes
 
@@ -542,13 +577,33 @@ class Coach:
                     "procedures": procedures, "limits": {"vfe": prof.get("vfe"), "gear_vle": prof.get("vle_gear_kt")},
                     "phase": self.tracker.phase, "state": state, "speeds": dict(self.speeds),
                     "pending": [i["text"] for i in self.items if not i["ok"]],
-                    "flight": self.flight_info(), "weather": self._weather(),
+                    "flight": self.flight_info(), "weather": self._weather(), "navigation": self._navigation(),
                     "pilot_orders": [{"ago_s": round(time.time() - m["t"]), "text": m["text"][:200]}
                                      for m in self.orders],
                     "so_far": {"phases": list(self.phase_log),
                                "recent": [{"kind": m["kind"], "text": m["text"][:160],
                                            "ago_s": round(time.time() - m.get("t", time.time()))}
                                           for m in list(self.messages)[-10:]]}}
+
+    def _navigation(self):
+        """Top of descent, 3:1 profile and the runway the wind favours: calculated here, not by Claude."""
+        try:
+            plan = self.app.plans.get(self.app.sim.plan_path) or {}
+        except Exception:
+            return {}
+        out, s = {}, self.sample
+        for label, icao in (("departure", plan.get("from")), ("destination", plan.get("to"))):
+            info = self.airport_info.get(icao) if icao else None
+            if not info:
+                continue
+            o = {"icao": icao, "elevation_ft": info["elev_ft"], "qnh_hpa": info["qnh_hpa"],
+                 **(navcalc.runway_hint(info["wind_dir"], info["wind_kt"]) or {})}
+            out[label] = {k: v for k, v in o.items() if v is not None}
+        dest = self.airport_info.get(plan.get("to") or "") or {}
+        to_go = self.flight_info().get("to_go_nm")
+        if dest.get("elev_ft") is not None and to_go is not None and not s.get("on_ground"):
+            out["descent"] = navcalc.descent_profile(s.get("alt_ft"), dest["elev_ft"], to_go, s.get("gs_kt"))
+        return out
 
     def _weather(self):
         plan = self.app.plans.get(self.app.sim.plan_path) or {}
