@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-22
+
+### Fixed
+- Loading a new flight now also forgets the chat, your standing orders and the instructor's messages, so nothing from the previous flight leaks into the next.
+
 ## [0.17.0] - 2026-12-22
 
 ### Added

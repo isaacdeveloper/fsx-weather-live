@@ -185,6 +185,12 @@ class Coach:
             self.title = None
             self.events = []
             self._prev = None
+            self.orders.clear()             # orders and conversation belong to one flight
+            self.history = []
+            self.cache.clear()
+            self.messages.clear()
+            self.speaker.cancel()
+            self._backoff = 0
 
     def set_voice(self, on):
         self.speaker.enabled = bool(on)
