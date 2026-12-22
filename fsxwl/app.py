@@ -41,6 +41,8 @@ DEFAULTS = {
     "overlay_y": 40,
     "radar": False,                 # floating weather radar window (off: it is not reliable yet)
     "coach": True,                  # floating flight instructor window
+    "coach_copilot": True,          # the instructor is a copilot: Claude watches the flight and speaks up on its own
+    "coach_beat": 45,               # seconds between looks when nothing has changed (more = fewer calls to Claude)
     "coach_voice": True,            # the instructor speaks (Windows voices)
     "coach_backend": "auto",        # chat: "auto" (Claude Code on this PC, else API key), "cli" or "api"
     "coach_screen": "fsx",          # screenshots for the instructor: "fsx" (FSX window), "primary" or "all" monitors

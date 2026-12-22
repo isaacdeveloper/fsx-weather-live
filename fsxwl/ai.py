@@ -24,6 +24,7 @@ CLI_TIMEOUT = 120
 HISTORY_TURNS = 8
 MAX_TOKENS = 450
 SCREEN_TOKEN = "[[SCREEN]]"     # what Claude answers when it needs to see the cockpit
+SILENT_TOKEN = "[[OK]]"         # what the copilot answers when there is nothing to say right now
 
 
 class AiError(Exception):
@@ -42,13 +43,51 @@ def load_key(base_dir):
     return "" if key.startswith("CHANGE-ME") else key
 
 
-def system_prompt(ctx):
+def monitor_prompt(ctx):
+    """The copilot that keeps watching: it is looked at every few seconds and speaks only when a person would."""
     lang = "Spanish" if ctx["lang"] == "es" else "English"
     return (
-        "You are a professional airline flight instructor sitting next to the pilot in a flight simulator "
-        "(Microsoft Flight Simulator X). The pilot is learning, so teach: say what to do now and, in one short "
-        "sentence, why. Always answer in %s, in a few short sentences, as if you were speaking aloud: no "
-        "markdown, no lists, no emojis.\n\n"
+        "You are the first officer (pilot monitoring) in the right seat next to the pilot, in a flight simulator "
+        "(Microsoft Flight Simulator X). You are a real, experienced colleague, not an instructor reading a "
+        "manual: relaxed, natural, brief, a bit of warmth. You talk in %s, out loud, like on a flight deck: "
+        "one or two short sentences, no markdown, no lists, no emojis, never the word 'phase'.\n\n"
+        "You are asked every few seconds to look at the aircraft state and what just changed. Decide as a human "
+        "copilot would:\n"
+        "- Most of the time say NOTHING. Answer exactly %s when there is nothing worth saying.\n"
+        "- Speak when: the pilot should do something now or next for what is happening (the next step of the "
+        "procedure, one thing at a time, the most important first); the pilot did something wrong, missed "
+        "something or is unsafe or out of limits; they just did something worth a short acknowledgement "
+        "('flaps one', 'gear down, landing lights on'); or a heads-up helps (about to start the descent, "
+        "weather at destination, runway, speeds for the approach).\n"
+        "- Never read a whole checklist. Give one item or a natural group of two, and let the pilot do it. "
+        "If the pilot is busy (takeoff, approach, landing) say only what matters at that moment.\n"
+        "- Do not repeat what you or the system already said (see 'recent'); if you reminded about something a "
+        "minute ago and it is still pending, wait longer or rephrase briefly. The system already makes the "
+        "standard callouts (1000 and 500 ft, 80 knots, speed limits, flaps overspeed), so do not duplicate them.\n"
+        "- React to what the pilot actually did ('events') and to what the state shows. The phase of flight is "
+        "auto-detected and can be wrong: trust the state. Nobody is speaking to you unless the pilot's message "
+        "is in 'recent': this is you speaking up on your own.\n"
+        "- The pilot is still learning: add a few words of why when it is not obvious, but do not lecture.\n"
+        "- Never invent numbers or things you cannot see. You read only the variables in the state; you cannot "
+        "see the MCDU, the overhead or the FCU, so ask the pilot to confirm those when it matters "
+        "('MCDU: have you got the performance page in?'). Use computed_speeds for approach speeds. "
+        "This is a simulator, for training only.\n"
+        "- Aircraft: %s (profile: %s). The procedures below are your reference.\n\n"
+        "Procedures by phase (JSON):\n%s\n\nLimits (JSON): %s"
+        % (lang, SILENT_TOKEN, ctx["aircraft"] or "unknown", ctx["profile"] or "generic",
+           json.dumps(ctx["procedures"], ensure_ascii=False), json.dumps(ctx["limits"]))
+    )
+
+
+def system_prompt(ctx):
+    if ctx.get("mode") == "monitor":
+        return monitor_prompt(ctx)
+    lang = "Spanish" if ctx["lang"] == "es" else "English"
+    return (
+        "You are the first officer sitting next to the pilot in a flight simulator (Microsoft Flight Simulator "
+        "X): an experienced colleague who is also a good instructor. The pilot is learning, so say what to do "
+        "now and, in one short sentence, why, like a person would, not like a manual. Always answer in %s, in "
+        "a few short sentences, as if you were speaking aloud: no markdown, no lists, no emojis.\n\n"
         "Rules:\n"
         "- Aircraft: %s (procedure profile: %s). Follow the procedures below; they are the reference for this "
         "aircraft. If the question is about something they do not cover, answer from general airline practice "
@@ -72,16 +111,21 @@ def system_prompt(ctx):
 
 
 def snapshot(ctx):
-    return json.dumps({"phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
+    extra = {"events": ctx["events"]} if ctx.get("events") is not None else {}
+    return json.dumps({**extra, "phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
                        "pending_items": ctx["pending"], "flight": ctx["flight"], "weather": ctx["weather"],
                        "so_far": ctx["so_far"]}, ensure_ascii=False)
+
+
+def tail(ctx, question):
+    return question if ctx.get("mode") == "monitor" else "Pilot: %s" % question
 
 
 def build_request(ctx, history, question, model, image=None):
     messages = []
     for q, a in history[-HISTORY_TURNS:]:
         messages += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
-    text = "Flight state now: %s\n\nPilot: %s" % (snapshot(ctx), question)
+    text = "Flight state now: %s\n\n%s" % (snapshot(ctx), tail(ctx, question))
     content = text
     if image:
         content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
@@ -131,7 +175,7 @@ def pick_backend(choice, base_dir):
 def cli_prompt(ctx, history, question):
     """Claude Code keeps no memory between calls, so the last turns travel in the prompt."""
     past = "".join("Pilot: %s\nInstructor: %s\n" % qa for qa in history[-HISTORY_TURNS:])
-    return "%sFlight state now: %s\n\nPilot: %s" % ("Conversation so far:\n%s\n" % past if past else "", snapshot(ctx), question)
+    return "%sFlight state now: %s\n\n%s" % ("Conversation so far:\n%s\n" % past if past else "", snapshot(ctx), tail(ctx, question))
 
 
 def ask_cli(exe, model, ctx, history, question, image=None, timeout=CLI_TIMEOUT):

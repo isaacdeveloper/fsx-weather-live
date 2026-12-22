@@ -23,6 +23,12 @@ LB_TO_KG = 0.45359237
 OPS = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b,
        ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b}
 WARN_EVERY = 45          # seconds before the same warning can be repeated
+MIN_GAP = 10             # seconds between two looks of the copilot
+SETTLE = 3               # seconds without new events before the copilot looks at them
+WATCH = (("gear", "landing gear"), ("flaps_idx", "flaps"), ("spoilers_armed", "ground spoilers armed"),
+         ("parking_brake", "parking brake"), ("light_landing", "landing lights"), ("light_taxi", "taxi light"),
+         ("light_strobe", "strobes"), ("light_beacon", "beacon"), ("light_nav", "nav lights"),
+         ("autopilot", "autopilot"), ("eng", "engines running"))
 NAG_TOP = 5              # pending items read out when a phase starts
 
 
@@ -116,6 +122,16 @@ class Coach:
         self.sample = {}
         self.history = []                   # [(question, answer)] for the chat
         self.busy = False
+        self.copilot = bool(cfg.get("coach_copilot", True))
+        self.beat = max(15, int(cfg.get("coach_beat", 45)))
+        self.events = []                    # [(time, text)] what changed since the copilot last looked
+        self.sample_t = 0
+        self._prev = None
+        self._last_look = 0
+        self._looking = False
+        self._backoff = 0
+        self._err_said = 0
+        self._backend_at = (0, None)
         self._stop = threading.Event()
 
     # ---------- on / off ----------
@@ -137,11 +153,14 @@ class Coach:
                 self.tracker.reset()        # starts again from the current phase
                 self.fired.clear()
                 self.items = []
+                self.events = []
+                self._prev = None
 
     # ---------- life cycle ----------
     def start(self):
         self.speaker.start()
         threading.Thread(target=self._loop, name="coach", daemon=True).start()
+        threading.Thread(target=self._copilot_loop, name="copilot", daemon=True).start()
 
     def stop(self):
         self._stop.set()
@@ -157,6 +176,8 @@ class Coach:
             self.phase_log = []
             self.items = []
             self.title = None
+            self.events = []
+            self._prev = None
 
     def set_voice(self, on):
         self.speaker.enabled = bool(on)
@@ -169,7 +190,7 @@ class Coach:
             return
         with self.lock:
             self._seq += 1
-            self.messages.append({"id": self._seq, "kind": kind, "text": text})
+            self.messages.append({"id": self._seq, "kind": kind, "text": text, "t": time.time()})
         if speak:
             self.speaker.say(text)
 
@@ -205,7 +226,13 @@ class Coach:
                 self.done.clear()
                 self.fired.clear()
                 self.phase_log = []
+                self.events = []
             self.sample = s
+            self.sample_t = now
+            watching = self._monitoring()
+            if watching:
+                self._watch(self._prev, s)
+            self._prev = s
             self.speeds = approach_speeds(self.profile, s.get("weight_t"), s.get("head_kt", 0))
             phase, changed = self.tracker.update(s, now)
             block = (self.profile or {}).get("phases", {}).get(phase) if phase else None
@@ -213,8 +240,18 @@ class Coach:
                 self.phase_log = (self.phase_log + [{"phase": phase, "at_min": round((self.app.sim.clock.seconds or 0) / 60)}])[-20:]
                 self.done.clear()           # items belong to one phase
                 self.fired = {f for f in self.fired if not f.startswith(phase + ":")}
+            before = {i["id"] for i in self.items if i["ok"]}
+            texts = {i["id"]: i["text"] for i in self.items}
             self.items = self._items(block, s)
-            if changed and block:
+            if watching and not changed:
+                for i in self.items:
+                    if i["ok"] and i["id"] not in before and i["id"] in texts:
+                        self._event("checklist item now done: " + i["text"])
+                    elif not i["ok"] and i["id"] in before:
+                        self._event("checklist item no longer true: " + i["text"])
+            if changed and watching:
+                self._event("phase auto-detected: %s%s" % (phase, " (start of the session)" if len(self.phase_log) <= 1 else ""))
+            elif changed and block:
                 self._announce(phase, block)
             if block:
                 self._calls(phase, block, s, now)
@@ -269,6 +306,103 @@ class Coach:
             self.warned[key] = now
             self.say("warn", t(msg, **kw))
 
+    # ---------- copilot: Claude watches the flight and speaks up on its own ----------
+    def _monitoring(self):
+        if not (self._visible and self.copilot):
+            return False
+        at, found = self._backend_at
+        if time.time() - at > 30:
+            found = ai.pick_backend(self.backend_choice, self.app.base_dir)
+            self._backend_at = (time.time(), found)
+        return found is not None
+
+    def _event(self, text):
+        self.events.append((time.time(), text))
+        del self.events[:-30]
+
+    def _watch(self, prev, s):
+        """Turns changes in the aircraft into short events the copilot reads."""
+        if not prev:
+            return
+        labels = (self.profile or {}).get("flap_labels")
+        for key, name in WATCH:
+            a, b = prev.get(key), s.get(key)
+            if a is None or b is None or a == b:
+                continue
+            if key == "flaps_idx":
+                n = s.get("flaps_n")
+                a, b = (labels[int(v)] if labels and n == len(labels) else int(v) for v in (a, b))
+                self._event("flaps %s -> %s" % (a, b))
+            elif key == "autopilot":
+                self._event("autopilot %s" % ("engaged" if b else "disengaged"))
+            else:
+                self._event("%s %s" % (name, "on" if b else "off"))
+        if prev.get("on_ground") != s.get("on_ground"):
+            self._event("touched down" if s.get("on_ground") else "lifted off")
+        a, b = prev.get("alt_ft"), s.get("alt_ft")
+        if a is not None and b is not None and (a - 10000) * (b - 10000) < 0 and not s.get("on_ground"):
+            self._event("passing 10,000 ft %s" % ("climbing" if b > a else "descending"))
+
+    def _copilot_loop(self):
+        while not self._stop.wait(1.0):
+            try:
+                self._copilot_tick(time.time())
+            except Exception as e:
+                self.app.log("copilot: %r" % (e,))
+
+    def _copilot_tick(self, now):
+        if self._looking or self.busy or now < self._backoff or now - self.sample_t > 5 or not self._monitoring():
+            return
+        with self.lock:
+            ev = list(self.events)
+            if ev:
+                due = now - self._last_look >= MIN_GAP and (now - ev[-1][0] >= SETTLE or now - ev[0][0] >= 10)
+            else:
+                due = now - self._last_look >= self.beat
+            if not due:
+                return
+            del self.events[:len(ev)]
+            self._looking = True
+            self._last_look = now
+        threading.Thread(target=self._look, args=(ev,), name="copilot-ai", daemon=True).start()
+
+    def _look(self, ev):
+        try:
+            backend = ai.pick_backend(self.backend_choice, self.app.base_dir)
+            if not backend:
+                return
+            self._refresh_airports()
+            ctx = self.context()
+            now = time.time()
+            ctx["mode"] = "monitor"
+            ctx["events"] = ["%ds ago: %s" % (now - t, txt) for t, txt in ev]
+            question = ("Your look at the instrument panel now. 'events' are what changed since your last look. "
+                        "Say what you would say out loud, or exactly %s if there is nothing worth saying." % ai.SILENT_TOKEN)
+            reply = self._ask_ai(backend, ctx, [], question, None)
+            if not self._visible or self.busy:
+                return
+            reply = reply.replace(ai.SILENT_TOKEN, "").replace(ai.SCREEN_TOKEN, "").strip()
+            if reply:
+                self.say("coach", reply[:400])
+        except ai.AiError as e:
+            self.app.log("copilot: %s" % e)
+            self._backoff = time.time() + 60
+            if time.time() - self._err_said > 600:
+                self._err_said = time.time()
+                self.say("error", "%s: %s" % (t("coach_fail"), e), speak=False)
+        except Exception as e:
+            self.app.log("copilot: %r" % (e,))
+            self._backoff = time.time() + 60
+        finally:
+            self._last_look = time.time()
+            self._looking = False
+
+    def _ask_ai(self, backend, ctx, history, question, image):
+        kind, secret = backend
+        if kind == "cli":
+            return ai.ask_cli(secret, self.model or ai.CLI_MODEL, ctx, history, question, image)
+        return ai.ask(secret, self.model or ai.DEFAULT_MODEL, ctx, history, question, image)
+
     # ---------- what the windows read ----------
     def toggle(self, item_id):
         """The pilot ticks (or unticks) an item the instructor cannot see."""
@@ -315,16 +449,13 @@ class Coach:
             return None
 
     def _answer(self, backend, question, with_screen):
-        kind, secret = backend
         phase = self.tracker.phase
         try:
             self._refresh_airports()
             ctx = self.context()
 
             def call(image):
-                if kind == "cli":
-                    return ai.ask_cli(secret, self.model or ai.CLI_MODEL, ctx, self.history, question, image)
-                return ai.ask(secret, self.model or ai.DEFAULT_MODEL, ctx, self.history, question, image)
+                return self._ask_ai(backend, ctx, self.history, question, image)
 
             image = self._shot() if with_screen else None
             reply = call(image)
@@ -345,6 +476,7 @@ class Coach:
             self.say("error", "%s: %r" % (t("coach_fail"), e), speak=False)
         finally:
             self.busy = False
+            self._last_look = time.time()       # the copilot does not talk over the conversation
 
     # ---------- what Claude is told about the flight ----------
     def _refresh_airports(self):
@@ -409,8 +541,9 @@ class Coach:
                     "pending": [i["text"] for i in self.items if not i["ok"]],
                     "flight": self.flight_info(), "weather": self._weather(),
                     "so_far": {"phases": list(self.phase_log),
-                               "recent": [{"kind": m["kind"], "text": m["text"][:160]}
-                                          for m in list(self.messages)[-8:]]}}
+                               "recent": [{"kind": m["kind"], "text": m["text"][:160],
+                                           "ago_s": round(time.time() - m.get("t", time.time()))}
+                                          for m in list(self.messages)[-10:]]}}
 
     def _weather(self):
         plan = self.app.plans.get(self.app.sim.plan_path) or {}

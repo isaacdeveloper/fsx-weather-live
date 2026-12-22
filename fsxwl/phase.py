@@ -36,11 +36,12 @@ class PhaseTracker:
         if prev == "takeoff" and agl < 1500 and vs > -300:
             return "takeoff"
         if agl < 3500 and (s.get("gear") or s.get("flaps_idx", 0) > 0) and vs < 300 \
-                and prev not in ("takeoff", "climb", None):
+                and prev not in ("takeoff", "climb"):
             return "approach"
-        if vs > 500:
+        # Hysteresis: once climbing or descending a gentle rate keeps the phase (level-offs, shallow descents).
+        if vs > 500 or (prev == "climb" and vs > 200):
             return "climb"
-        if vs < -500:
+        if vs < -500 or (prev in ("cruise", "descent") and vs < -300 and agl > 3000):
             return "descent"
         if prev in ("descent", "approach"):
             return prev                  # levelling off on the way: still the same phase

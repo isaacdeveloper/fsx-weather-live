@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-22
+
+### Added
+- Copilot mode for the instructor: Claude watches the flight continuously (every `coach_beat` seconds and after every change of gear, flaps, lights, autopilot, engines, phase or checklist item) and speaks up on its own, briefly and naturally like a first officer, or stays silent. `coach_copilot: false` brings back the old behaviour.
+
+### Changed
+- The chat uses the same first-officer voice.
+- Phase detection has hysteresis for gentle climbs and descents, and detects the approach also after a level-off.
+
 ## [0.15.1] - 2026-12-22
 
 ### Fixed
