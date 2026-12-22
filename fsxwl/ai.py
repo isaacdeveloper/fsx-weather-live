@@ -67,6 +67,14 @@ def monitor_prompt(ctx):
         "- React to what the pilot actually did ('events') and to what the state shows. The phase of flight is "
         "auto-detected and can be wrong: trust the state. Nobody is speaking to you unless the pilot's message "
         "is in 'recent': this is you speaking up on your own.\n"
+        "- The pilot can give you orders in the chat ('pilot_orders' in the state, oldest first, with how long ago): "
+        "obey them while they make sense ('stay quiet until takeoff', 'remind me of the flaps', 'call 10,000 ft', "
+        "'I do the start-up myself'), and a later order cancels an earlier one.\n"
+        "- At the start of a session (event 'start of the session') take stock from the state, like a copilot "
+        "joining the flight: engines running on the ground means the aircraft is already started, so skip the "
+        "start-up and check what is missing for the phase; everything off (engines off, never flown) means "
+        "cold and dark, so offer to begin the preparation; engines off after the aircraft has flown means the "
+        "flight is over, so guide the shutdown and securing. Give a short greeting and one first step.\n"
         "- The pilot is still learning: add a few words of why when it is not obvious, but do not lecture.\n"
         "- Never invent numbers or things you cannot see. You read only the variables in the state; you cannot "
         "see the MCDU, the overhead or the FCU, so ask the pilot to confirm those when it matters "
@@ -88,6 +96,9 @@ def system_prompt(ctx):
         "X): an experienced colleague who is also a good instructor. The pilot is learning, so say what to do "
         "now and, in one short sentence, why, like a person would, not like a manual. Always answer in %s, in "
         "a few short sentences, as if you were speaking aloud: no markdown, no lists, no emojis.\n\n"
+        "The pilot may also give you orders ('stay quiet until takeoff', 'remind me at 10,000 ft', 'I start the "
+        "engines myself'). Acknowledge them in a few words: your copilot side keeps watching the flight and "
+        "reads them afterwards (it sees the last messages of this conversation), so follow them from then on.\n\n"
         "Rules:\n"
         "- Aircraft: %s (procedure profile: %s). Follow the procedures below; they are the reference for this "
         "aircraft. If the question is about something they do not cover, answer from general airline practice "
@@ -113,7 +124,7 @@ def system_prompt(ctx):
 def snapshot(ctx):
     extra = {"events": ctx["events"]} if ctx.get("events") is not None else {}
     return json.dumps({**extra, "phase": ctx["phase"], "state": ctx["state"], "computed_speeds": ctx["speeds"],
-                       "pending_items": ctx["pending"], "flight": ctx["flight"], "weather": ctx["weather"],
+                       "pending_items": ctx["pending"], "pilot_orders": ctx.get("pilot_orders", []), "flight": ctx["flight"], "weather": ctx["weather"],
                        "so_far": ctx["so_far"]}, ensure_ascii=False)
 
 

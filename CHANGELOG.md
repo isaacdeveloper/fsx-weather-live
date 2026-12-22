@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-22
+
+### Added
+- The copilot remembers what you type in the chat as standing orders ("stay quiet until takeoff", "remind me at 10,000 ft") and follows them.
+- At the start of a session it takes stock like a copilot joining the flight: engines already running, cold and dark, or flight over with everything off.
+
 ## [0.16.0] - 2026-12-22
 
 ### Added

@@ -112,6 +112,7 @@ class Coach:
         self.airports = {}                  # icao -> (time, METAR)
         self.screen_mode = cfg.get("coach_screen", "fsx")
         self.cache = {}                     # (phase, question) -> answer: the same doubt is not asked twice
+        self.orders = deque(maxlen=8)       # what the pilot typed: standing orders for the copilot
         self.messages = deque(maxlen=80)    # {"id", "kind": phase|call|warn|you|coach|error, "text"}
         self._seq = 0
         self.done = set()                   # manual items ticked by the pilot
@@ -191,6 +192,8 @@ class Coach:
         with self.lock:
             self._seq += 1
             self.messages.append({"id": self._seq, "kind": kind, "text": text, "t": time.time()})
+            if kind == "you":
+                self.orders.append({"t": time.time(), "text": text})
         if speak:
             self.speaker.say(text)
 
@@ -540,6 +543,8 @@ class Coach:
                     "phase": self.tracker.phase, "state": state, "speeds": dict(self.speeds),
                     "pending": [i["text"] for i in self.items if not i["ok"]],
                     "flight": self.flight_info(), "weather": self._weather(),
+                    "pilot_orders": [{"ago_s": round(time.time() - m["t"]), "text": m["text"][:200]}
+                                     for m in self.orders],
                     "so_far": {"phases": list(self.phase_log),
                                "recent": [{"kind": m["kind"], "text": m["text"][:160],
                                            "ago_s": round(time.time() - m.get("t", time.time()))}
